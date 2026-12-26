@@ -1,0 +1,9 @@
+tests
+training
+database
+.env*
+.git
+node_modules
+docs
+dist
+**/__pycache__
