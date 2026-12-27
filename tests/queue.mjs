@@ -71,10 +71,14 @@ try {
       await waitFor(first, "Updated within 24h");
       await first.getByLabel("Last update").selectOption("7");
       await waitFor(first, "No matches.");
-      await first.clock.setFixedTime(new Date(Date.now() + 8 * 86400000));
+      const savedAt = Date.parse((await records())[0].updated_at);
+      await first.clock.setFixedTime(new Date(savedAt + 8 * 86400000));
       await first.getByLabel("Sort queue").selectOption("priority");
       await first.getByLabel("Search queue").fill("check Temporary");
-      await waitFor(first, "Updated 8d ago");
+      await first
+        .locator(".record")
+        .getByText(/Updated 8d ago/)
+        .waitFor({ timeout: 5000 });
       assert.ok(
         await first.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
