@@ -1,0 +1,112 @@
+{
+  "python": "3.13.18",
+  "numpy": "2.4.6",
+  "sklearn": "1.6.1",
+  "sources": {
+    "Firefox_bugs.csv.zip": "14e914032ea41f3299144c33b6c2462b23d19c9e1ca06e135bd66007b8c81e56",
+    "Firefox_bugs-combined.csv": "5444f1ff71380331557526f2687547f9e7c6b370998445df088ee92d991d37ce",
+    "vscode_bugs.csv.zip": "ccd1b74e20d198e4429433ca320ffcc5140465f59d80081100d263c9b9ca129b",
+    "vscode_bugs-combined.csv": "6d2dcf1d0c153495675aa5ff6d999394164280f8de1db38d9b9d27f2c73e51a5"
+  },
+  "splits": {
+    "validation": {
+      "queries": 233,
+      "median_index_size": 17687,
+      "retrieved": 155,
+      "title": {
+        "hit_at_1": 56,
+        "hit_at_5": 80,
+        "hit_at_10": 89,
+        "mrr_at_10": 0.28591
+      },
+      "bm25": {
+        "hit_at_1": 72,
+        "hit_at_5": 102,
+        "hit_at_10": 120,
+        "mrr_at_10": 0.36207
+      },
+      "reranker": {
+        "hit_at_1": 61,
+        "hit_at_5": 97,
+        "hit_at_10": 123,
+        "mrr_at_10": 0.33769
+      }
+    },
+    "test": {
+      "queries": 456,
+      "median_index_size": 22660,
+      "retrieved": 266,
+      "title": {
+        "hit_at_1": 75,
+        "hit_at_5": 134,
+        "hit_at_10": 150,
+        "mrr_at_10": 0.21766
+      },
+      "bm25": {
+        "hit_at_1": 99,
+        "hit_at_5": 168,
+        "hit_at_10": 202,
+        "mrr_at_10": 0.28391
+      },
+      "reranker": {
+        "hit_at_1": 94,
+        "hit_at_5": 171,
+        "hit_at_10": 199,
+        "mrr_at_10": 0.27592
+      }
+    },
+    "transfer": {
+      "queries": 255,
+      "median_index_size": 24592,
+      "retrieved": 132,
+      "title": {
+        "hit_at_1": 35,
+        "hit_at_5": 57,
+        "hit_at_10": 73,
+        "mrr_at_10": 0.17691
+      },
+      "bm25": {
+        "hit_at_1": 40,
+        "hit_at_5": 66,
+        "hit_at_10": 89,
+        "mrr_at_10": 0.20869
+      },
+      "reranker": {
+        "hit_at_1": 36,
+        "hit_at_5": 81,
+        "hit_at_10": 95,
+        "mrr_at_10": 0.21091
+      }
+    }
+  },
+  "Firefox": {
+    "reports": 24824,
+    "queries": 1821
+  },
+  "vscode": {
+    "reports": 32828,
+    "queries": 255
+  },
+  "examples": 43735,
+  "positives": 856,
+  "export_max_delta": 0.0,
+  "train_queries": 1132,
+  "importance": {
+    "bm25": 0.189845,
+    "title_jaccard": 0.007426,
+    "title_overlap": 0.016319,
+    "title_dice": 0.002456,
+    "body_dice": 0.131175,
+    "query_title_in_candidate": 0.030828,
+    "candidate_title_in_query": 0.04343,
+    "title_trigrams": 0.161918,
+    "bigrams": 0.230978,
+    "shared_terms": 0.040696,
+    "shared_title": 0.046196,
+    "shared_signatures": 0.001241,
+    "same_title": 0.000246,
+    "title_length_ratio": 0.012838,
+    "term_coverage": 0.026514,
+    "title_bm25": 0.057894
+  }
+}

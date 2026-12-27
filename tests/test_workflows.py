@@ -1,30 +1,10 @@
 import unittest
 
-from core.analysis import demand, ipl, jobs, leads, load, sms
+from core.analysis import ipl, jobs, leads, load
 from core.store import work
 
 
 class Tools(unittest.TestCase):
-    def test_sms(self):
-        self.assertGreater(
-            sms({"message": "Free prize! You win cash. Claim now by text!"})["score"],
-            0.5,
-        )
-        self.assertLess(
-            sms({"message": "I'll meet you at the library after class"})["score"], 0.5
-        )
-        self.assertIsNone(sms({"message": "🦉"})["score"])
-
-    def test_demand(self):
-        result = demand({"counts": "7 " * 28})
-        self.assertEqual(result["forecast"], 7)
-        self.assertEqual(result["backtest_days"], 14)
-        self.assertEqual(result["mae"]["model"], 0)
-        self.assertEqual(demand({"counts": "2 1 0 0 0 0 0 " * 5})["method"], "weekly")
-        for raw in ("1 2 3", "1 " * 15 + "-3", "3,,4 " * 10):
-            with self.assertRaises(ValueError):
-                demand({"counts": raw})
-
     def test_over_state(self):
         for n in range(5, 20):
             result = ipl({"over": n, "runs": 126, "wickets": 4})
@@ -72,7 +52,7 @@ class Tools(unittest.TestCase):
             leads({"csv": "a,b\n" + "1,2\n" * 2001})
 
     def test_bad_request(self):
-        for fn in [demand, sms, leads, jobs, ipl]:
+        for fn in [leads, jobs, ipl]:
             with self.assertRaises(ValueError):
                 fn({})
         with self.assertRaises(ValueError):
@@ -90,9 +70,7 @@ class Tools(unittest.TestCase):
 
     def test_saved_metrics(self):
         m = load("metrics")
-        self.assertGreater(m["sms"]["model"]["f1"], m["sms"]["keywords"]["f1"])
         self.assertLess(m["ipl"]["model"]["mae"], m["ipl"]["run_rate"]["mae"])
-        self.assertLess(m["demand"]["model"]["mae"], m["demand"]["last"]["mae"])
 
 
 if __name__ == "__main__":

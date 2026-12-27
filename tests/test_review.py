@@ -6,40 +6,11 @@ import os
 import unittest
 from unittest.mock import patch
 
-from core.analysis import sms, ipl, demand, jobs, leads
+from core.analysis import ipl, jobs, leads
 from core.store import Conflict, PAGE_SIZE, work
 
 
 class AnalysisReview(unittest.TestCase):
-    def test_sms_does_not_score_unfamiliar_text(self):
-        for text in (
-            "free",
-            "नमस्ते आपका free",
-            "free free free",
-            "zz1 zz2 zz3 zz4 zz5 zz6 zz7 cash free",
-        ):
-            result = sms({"message": text})
-            self.assertIsNone(result["score"])
-            self.assertFalse(result["signals"])
-
-    def test_date_csv(self):
-        counts = "date,count\n" + "\n".join(f"2024-02-{i:02},4" for i in range(1, 29))
-        result = demand({"counts": counts})
-        self.assertEqual(result["date"], "2024-02-29")
-        self.assertEqual(result["recent_error_range"], [4, 4])
-        self.assertEqual(result["backtest"][0]["day"], "2024-02-15")
-        self.assertEqual(result["backtest"][-1]["day"], "2024-02-28")
-        self.assertIsNone(demand({"counts": "4 " * 27})["recent_error_range"])
-        for bad in ("2024-02-29", "2024-02-27", "2024-02-30"):
-            with self.assertRaises(ValueError):
-                demand({"counts": counts.replace("2024-02-28", bad)})
-
-    def test_no_future_counts_in_backtest(self):
-        def last(value):
-            return demand({"counts": "3 " * 27 + str(value)})["backtest"][-1]
-
-        self.assertAlmostEqual(last(9000)["model"], last(1)["model"])
-
     def test_ipl_ranges(self):
         sample = ipl({"over": 10, "runs": 85, "wickets": 3})
         self.assertEqual(sample["historical_range"], [147, 205])

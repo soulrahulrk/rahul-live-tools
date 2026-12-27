@@ -1,13 +1,9 @@
 import csv
 import io
 import json
-import math
 import re
-from datetime import date, timedelta
-from collections import Counter
 from functools import lru_cache
 from pathlib import Path
-from statistics import mean
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
 
@@ -24,132 +20,6 @@ def field(data, name, limit=2500, required=True):
     if required and not raw.strip():
         raise ValueError(f"Enter {name}.")
     return raw.strip()
-
-
-def sms(data):
-    msg = field(data, "message", 3000)
-    model = load("sms")
-    count = Counter(re.findall("[a-z0-9]+", msg.lower()))
-    terms = model["terms"]
-    values = {
-        t: (1 + math.log(n)) * terms[t][0] for t, n in count.items() if t in terms
-    }
-    # Count non-Latin words when measuring coverage, even though the fitted
-    # vectorizer only accepts ASCII. A stray English term is weak evidence.
-    words = set(re.findall(r"[^\W_]+", msg.lower()))
-    recognized = words.intersection(terms)
-    coverage = round(100 * len(recognized) / max(1, len(words)))
-    if len(recognized) < 2 or coverage < 30:
-        return dict(
-            label="Too little recognized text",
-            score=None,
-            signals=[],
-            coverage=coverage,
-        )
-    norm = math.sqrt(sum(v * v for v in values.values()))
-    effects = {t: v * terms[t][1] / norm for t, v in values.items()}
-    z = sum(effects.values()) + model["bias"]
-    return dict(
-        score=round(1 / (1 + math.exp(-z)), 5),
-        label="Likely spam" if z >= 0 else "Lower spam score",
-        signals=[
-            dict(term=t, weight=round(w, 3))
-            for t, w in sorted(effects.items(), key=lambda pair: -abs(pair[1]))[:6]
-        ],
-        coverage=coverage,
-    )
-
-
-def parse_counts(raw):
-    raw = raw.lstrip("\ufeff").strip()
-    if re.match(r"^(?:date\s*[,;\t]|\d{4}-\d\d-\d\d[,;\t])", raw, re.I):
-        cells = []
-        previous = None
-        delimiter = next(c for c in raw.splitlines()[0] if c in ",;\t")
-        for i, row in enumerate(csv.reader(io.StringIO(raw), delimiter=delimiter), 1):
-            if i == 1 and [s.strip().lower() for s in row] == ["date", "count"]:
-                continue
-            if len(row) != 2 or not re.fullmatch(r"\d{4}-\d\d-\d\d", row[0].strip()):
-                raise ValueError(
-                    f"Row {i} needs an ISO date and count (YYYY-MM-DD,12)."
-                )
-            try:
-                current = date.fromisoformat(row[0].strip())
-            except ValueError:
-                raise ValueError(f"Check the date on row {i}.") from None
-            if previous and (current - previous).days != 1:
-                raise ValueError(
-                    f"Row {i} must follow {previous} by one day. Check gaps, order and duplicates."
-                )
-            previous = current
-            cells.append(row[1].strip())
-        if previous == date.max:
-            raise ValueError("Last date must have a valid next day.")
-        return cells, str(previous + timedelta(days=1)) if previous else None
-    if re.search(r"[,;]\s*[,;]|^[,;]|[,;]$", raw):
-        raise ValueError("Fill missing daily counts. Use 0 for a day without demand.")
-    return re.split(r"[\s,;]+", raw), None
-
-
-def demand(data):
-    cells, forecast_date = parse_counts(field(data, "counts", 50000))
-    if not 14 <= len(cells) <= 1500 or any(
-        not re.fullmatch(r"[0-9]{1,9}", s) for s in cells
-    ):
-        raise ValueError(
-            "Provide 14–1,500 daily whole numbers, oldest first, or a date,count CSV."
-        )
-    series = list(map(int, cells))
-
-    def candidates(v):
-        features = [v[-1], v[-2], v[-7], v[-14], mean(v[-7:]), mean(v[-14:])]
-        return dict(
-            model=sum(w * x for w, x in zip(load("demand")["weights"], features)),
-            yesterday=v[-1],
-            weekly=v[-7],
-        )
-
-    errors = []
-    backtest = []
-    for i in range(max(14, len(series) - 60), len(series)):
-        forecasts = candidates(series[i - 14 : i])
-        errors.append({k: abs(value - series[i]) for k, value in forecasts.items()})
-        backtest.append(
-            dict(
-                day=str(
-                    date.fromisoformat(forecast_date) - timedelta(days=len(series) - i)
-                )
-                if forecast_date
-                else i + 1,
-                actual=series[i],
-                **{k: round(v, 2) for k, v in forecasts.items()},
-            )
-        )
-    options = candidates(series)
-    mae = {k: mean(row[k] for row in errors) for k in options} if errors else {}
-    # Only recommend a local winner after at least two full weekly cycles.
-    chosen = min(mae, key=mae.get) if len(errors) >= 14 else "model"
-    radius = (
-        math.ceil(
-            sorted(row[chosen] for row in errors)[math.ceil(0.8 * len(errors)) - 1]
-        )
-        if len(errors) >= 14
-        else None
-    )
-    forecast = round(options[chosen])
-    return dict(
-        forecast=forecast,
-        date=forecast_date,
-        recent_error_range=[max(0, forecast - radius), forecast + radius]
-        if radius is not None
-        else None,
-        backtest=backtest,
-        method=chosen,
-        estimates={k: round(v, 1) for k, v in options.items()},
-        recent=series[-28:],
-        backtest_days=len(errors),
-        mae={k: round(v, 2) for k, v in mae.items()},
-    )
 
 
 def ipl(data):
@@ -376,7 +246,7 @@ def leads(data):
     issues = []
     for i, row in rows:
 
-        def read(k):
+        def read(k, row=row):
             return row[mapping[k]].strip() if k in mapping else ""
 
         if len(row) != len(header):
@@ -428,4 +298,4 @@ def leads(data):
     )
 
 
-WORKFLOWS = {"sms": sms, "demand": demand, "ipl": ipl, "jobs": jobs, "csv": leads}
+WORKFLOWS = {"ipl": ipl, "jobs": jobs, "csv": leads}

@@ -1,13 +1,10 @@
 """Train and export portable models without unpickling anything at inference."""
 
-import csv, hashlib, io, json, os, platform, re, zipfile, sys, math
+import hashlib, io, json, os, platform, zipfile, sys, math
 from pathlib import Path
 import numpy as np
 import sklearn
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression, Ridge
-from sklearn.metrics import precision_recall_fscore_support, confusion_matrix
-from sklearn.model_selection import train_test_split
+from sklearn.linear_model import Ridge
 
 sys.path.insert(0, str(Path.cwd()))
 from core import analysis
@@ -35,117 +32,9 @@ def save(name, obj):
     )
 
 
-def metrics(y, p):
-    prec, rec, f, _ = precision_recall_fscore_support(
-        y, p, average="binary", zero_division=0
-    )
-    return dict(
-        precision=float(prec),
-        recall=float(rec),
-        f1=float(f),
-        matrix=confusion_matrix(y, p).tolist(),
-    )
-
-
-def sms():
-    raw = source("sms.zip").read("SMSSpamCollection").decode("utf8").splitlines()
-    unique = {}
-    for line in raw:
-        if "\t" not in line:
-            continue
-        label, msg = line.split("\t", 1)
-        if label in ("spam", "ham"):
-            unique.setdefault(" ".join(msg.lower().split()), int(label == "spam"))
-    train, test = train_test_split(
-        list(unique), test_size=0.2, stratify=list(unique.values()), random_state=42
-    )
-    y = [unique[t] for t in test]
-    tf = TfidfVectorizer(token_pattern=r"[a-z0-9]+", min_df=3, sublinear_tf=True)
-    X = tf.fit_transform(train)
-    lr = LogisticRegression(
-        C=6, class_weight="balanced", max_iter=500, random_state=42
-    ).fit(X, [unique[t] for t in train])
-    pred = lr.predict(tf.transform(test))
-    rule = [
-        int(bool(re.search(r"\b(free|win|prize|claim|urgent|winner)\b", t)))
-        for t in test
-    ]
-    report["sms"] = dict(
-        raw=len(raw),
-        unique=len(unique),
-        train=len(train),
-        test=len(test),
-        model=metrics(y, pred),
-        keywords=metrics(y, rule),
-        always_ham=metrics(y, [0] * len(y)),
-    )
-    save(
-        "sms",
-        dict(
-            bias=float(lr.intercept_[0]),
-            terms={
-                t: [float(i), float(w)]
-                for t, i, w in zip(tf.get_feature_names_out(), tf.idf_, lr.coef_[0])
-            },
-        ),
-    )
-    responses = [analysis.sms({"message": text}) for text in test]
-    scored = [i for i, r in enumerate(responses) if r["score"] is not None]
-    report["sms"]["served"] = dict(
-        scored=len(scored),
-        abstained=len(test) - len(scored),
-        abstained_spam=sum(y[i] for i, r in enumerate(responses) if r["score"] is None),
-        **metrics(
-            [y[i] for i in scored],
-            [int(responses[i]["label"] == "Likely spam") for i in scored],
-        ),
-    )
-
-
 def errors(target, pred):
     e = np.asarray(target) - pred
     return {"mae": float(np.mean(abs(e))), "rmse": float(np.sqrt(np.mean(e**2)))}
-
-
-def demand():
-    rows = list(
-        csv.DictReader(io.StringIO(source("bikes.zip").read("day.csv").decode()))
-    )
-    counts = np.array([float(r["cnt"]) for r in rows])
-
-    # Each training row can be reproduced solely from prior counts.
-    def features(v):
-        return [v[-1], v[-2], v[-7], v[-14], np.mean(v[-7:]), np.mean(v[-14:])]
-
-    X = np.array([features(counts[:i]) for i in range(14, len(counts))])
-    y = counts[14:]
-    split = int(len(counts) * 0.8) - 14
-    model = Ridge(alpha=1000, positive=True).fit(X[:split], y[:split])
-    # Remove dependence on the absolute scale of the rental system.
-    weights = model.coef_ / sum(model.coef_)
-    pred = X[split:] @ weights
-    report["demand"] = dict(
-        start=rows[0]["dteday"],
-        test_start=rows[split + 14]["dteday"],
-        end=rows[-1]["dteday"],
-        train=split,
-        test=len(y) - split,
-        model=errors(y[split:], pred),
-        seasonal=errors(y[split:], X[split:, 2]),
-        last=errors(y[split:], X[split:, 0]),
-    )
-    save("demand", dict(weights=weights.tolist()))
-    series = [int(x) for x in counts]
-    served = [
-        analysis.demand({"counts": " ".join(map(str, series[i - 74 : i]))})
-        for i in range(split + 14, len(series))
-    ]
-    bounds = [r["recent_error_range"] for r in served]
-    report["demand"]["served"] = dict(
-        **errors(y[split:], np.array([r["forecast"] for r in served])),
-        in_range=sum(int(a <= v <= b) for (a, b), v in zip(bounds, y[split:])),
-        mean_width=mean_width(bounds),
-    )
 
 
 def mean_width(bounds):
@@ -256,10 +145,10 @@ def ipl():
     )
 
 
-for task in [sms, demand, ipl]:
+for task in [ipl]:
     task()
     print(task.__name__, report[task.__name__], flush=True)
 save("metrics", report)
 with zipfile.ZipFile("artifacts.zip", "w", zipfile.ZIP_DEFLATED) as z:
-    for name in ("sms", "demand", "ipl", "ipl_bands", "metrics"):
+    for name in ("ipl", "ipl_bands", "metrics"):
         z.write(out / (name + ".json"))

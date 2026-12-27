@@ -48,18 +48,6 @@ body,
   --edge: #3b4b40;
   --radius: 8px;
 }
-[data-app="sms"] {
-  --accent: #593087;
-  --bg: #f8f5fd;
-  --soft: #eee5ff;
-  --radius: 28px;
-}
-[data-app="demand"] {
-  --accent: #095999;
-  --bg: #eff6fa;
-  --soft: #dbeafa;
-  --radius: 14px;
-}
 body {
   margin: 0;
   background: var(--bg);
@@ -452,6 +440,20 @@ em {
   border-color: var(--accent);
   background: var(--soft);
 }
+.conflict {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.conflict p {
+  white-space: pre-wrap;
+  max-height: 14rem;
+  overflow-y: auto;
+}
 .error {
   color: #b53515;
   background: #fff2ef;
@@ -488,20 +490,6 @@ td {
 th {
   background: var(--soft);
 }
-body[data-app="sms"] main {
-  max-width: 920px;
-}
-body[data-app="sms"] header {
-  text-align: center;
-}
-body[data-app="sms"] .cap {
-  justify-content: center;
-}
-body[data-app="sms"] textarea {
-  border-radius: 20px 20px 20px 0;
-  background: var(--soft);
-  padding: 18px;
-}
 body[data-app="ipl"] h1 {
   font-style: italic;
   text-transform: uppercase;
@@ -523,9 +511,6 @@ body[data-app="jobs"] .queue-head {
 }
 body[data-app="csv"] .card {
   border-top: 3px solid var(--accent);
-}
-body[data-app="demand"] .output {
-  background: linear-gradient(160deg, #fff, #f6fbff);
 }
 @media (max-width: 850px) {
   .menu {

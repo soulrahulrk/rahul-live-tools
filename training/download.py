@@ -6,8 +6,6 @@ import hashlib
 import json
 
 sources = {
-    "sms.zip": "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip",
-    "bikes.zip": "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip",
     "ipl_json.zip": "https://cricsheet.org/downloads/ipl_json.zip",
 }
 checks = json.loads(Path("models/metrics.json").read_text())["input_sha256"]

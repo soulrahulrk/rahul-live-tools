@@ -39,44 +39,6 @@ try {
       assert.equal(r.status(), 200);
       await page.locator("h1").waitFor();
     }
-    await open("sms");
-    await input("Message", "You win a free prize, claim cash now!");
-    await click("Check message");
-    await visible("Likely spam");
-    await check("sms");
-    await input("Message", "free नमस्ते आपका");
-    await click("Check message");
-    await visible("Too little recognized text");
-    await open("demand");
-    await input("Daily counts", "12 ".repeat(28));
-    await click("Forecast tomorrow");
-    await visible("12 units");
-    await visible("average error over 14 days");
-    await visible("Recent error range");
-    const csvHistory =
-      "date,count\n" +
-      Array.from(
-        { length: 28 },
-        (_, i) =>
-          "2024-02-" + String(i + 1).padStart(2, "0") + "," + (17 + (i % 7)),
-      ).join("\n");
-    await page
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "demand.csv",
-        mimeType: "text/csv",
-        buffer: Buffer.from(csvHistory),
-      });
-    await click("Forecast tomorrow");
-    await visible("2024-02-29");
-    const [history] = await Promise.all([
-      page.waitForEvent("download"),
-      click("Download backtest"),
-    ]);
-    assert.ok(
-      (await readFile(await history.path(), "utf8")).includes("2024-02-15"),
-    );
-    await check("demand");
     await open("ipl");
     await input("Completed overs", "10");
     await input("Runs", "85");

@@ -1,7 +1,10 @@
 import { build } from "esbuild";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, rm } from "node:fs/promises";
+for (const retired of ["sms", "demand"]) {
+  await rm("dist/" + retired + "/index.html", { force: true });
+}
 await build({
-  entryPoints: ["web/app.jsx"],
+  entryPoints: ["web/app.jsx", "web/radar.jsx"],
   bundle: true,
   format: "esm",
   outdir: "dist",
@@ -11,18 +14,22 @@ await build({
 });
 for (const [path, name] of Object.entries({
   "": "Tools",
+  radar: "Issue Radar",
   deskly: "Deskly",
   jobs: "Jobfind",
   csv: "Lead mapper",
   ipl: "IPL projection",
-  sms: "Signal check",
-  demand: "Day ahead",
 })) {
   await mkdir("dist/" + path, { recursive: true });
+  const entry = path === "radar" ? "radar" : "app";
   await writeFile(
     "dist/" + (path ? path + "/" : "") + "index.html",
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
       name +
-      ' · Rahul Kadyan</title><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>',
+      ' · Rahul Kadyan</title><link rel="stylesheet" href="/' +
+      entry +
+      '.css"></head><body><div id="root"></div><script type="module" src="/' +
+      entry +
+      '.js"></script></body></html>',
   );
 }
