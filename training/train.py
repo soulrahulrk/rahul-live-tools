@@ -1,6 +1,6 @@
 """Train and export portable models without unpickling anything at inference."""
 
-import csv, hashlib, io, json, os, platform, re, zipfile
+import csv, hashlib, io, json, os, platform, re, zipfile, sys, math
 from pathlib import Path
 import numpy as np
 import sklearn
@@ -8,6 +8,9 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import precision_recall_fscore_support, confusion_matrix
 from sklearn.model_selection import train_test_split
+
+sys.path.insert(0, str(Path.cwd()))
+from core import analysis
 
 data = Path(os.environ.get("DATA_DIR", "data"))
 out = Path("models")
@@ -86,6 +89,17 @@ def sms():
             },
         ),
     )
+    responses = [analysis.sms({"message": text}) for text in test]
+    scored = [i for i, r in enumerate(responses) if r["score"] is not None]
+    report["sms"]["served"] = dict(
+        scored=len(scored),
+        abstained=len(test) - len(scored),
+        abstained_spam=sum(y[i] for i, r in enumerate(responses) if r["score"] is None),
+        **metrics(
+            [y[i] for i in scored],
+            [int(responses[i]["label"] == "Likely spam") for i in scored],
+        ),
+    )
 
 
 def errors(target, pred):
@@ -121,6 +135,21 @@ def demand():
         last=errors(y[split:], X[split:, 0]),
     )
     save("demand", dict(weights=weights.tolist()))
+    series = [int(x) for x in counts]
+    served = [
+        analysis.demand({"counts": " ".join(map(str, series[i - 74 : i]))})
+        for i in range(split + 14, len(series))
+    ]
+    bounds = [r["recent_error_range"] for r in served]
+    report["demand"]["served"] = dict(
+        **errors(y[split:], np.array([r["forecast"] for r in served])),
+        in_range=sum(int(a <= v <= b) for (a, b), v in zip(bounds, y[split:])),
+        mean_width=mean_width(bounds),
+    )
+
+
+def mean_width(bounds):
+    return sum(b - a for a, b in bounds) / len(bounds)
 
 
 def ipl():
@@ -194,6 +223,37 @@ def ipl():
     models, report["ipl"] = fit("2025-01-01")
     report["ipl"]["last_date"] = max(s[0] for s in states)
     save("ipl", models)
+    # Estimate errors on prior seasons only. Refit before each calibration year.
+    residuals = {n: [] for n in range(5, 20)}
+    for year in (2022, 2023, 2024):
+        prior, _ = fit(str(year) + "-01-01", str(year + 1) + "-01-01")
+        for day, _, n, r, w, total in states:
+            if day.startswith(str(year)):
+                extra = max(0, np.dot([1, r, w, w * w], prior[n]))
+                residuals[n].append(abs(total - round(r + extra)))
+    bands = {}
+    for n, values in residuals.items():
+        training = [s for s in states if s[0] < "2025-01-01" and s[2] == n]
+        bands[n] = dict(
+            count=len(values),
+            radius=sorted(values)[math.ceil(0.8 * len(values)) - 1],
+            min_runs=min(s[3] for s in training),
+            max_runs=max(s[3] for s in training),
+            max_wickets=max(s[4] for s in training),
+        )
+    save("ipl_bands", bands)
+    bounds = []
+    hits = 0
+    for day, _, n, r, w, total in states:
+        if day < "2025-01-01":
+            continue
+        band = analysis.ipl(dict(over=n, runs=r, wickets=w))["historical_range"]
+        if band:
+            bounds.append(band)
+            hits += int(band[0] <= total <= band[1])
+    report["ipl"]["served"] = dict(
+        ranges=len(bounds), in_range=hits, mean_width=mean_width(bounds)
+    )
 
 
 for task in [sms, demand, ipl]:
@@ -201,5 +261,5 @@ for task in [sms, demand, ipl]:
     print(task.__name__, report[task.__name__], flush=True)
 save("metrics", report)
 with zipfile.ZipFile("artifacts.zip", "w", zipfile.ZIP_DEFLATED) as z:
-    for name in ("sms", "demand", "ipl", "metrics"):
+    for name in ("sms", "demand", "ipl", "ipl_bands", "metrics"):
         z.write(out / (name + ".json"))

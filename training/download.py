@@ -1,4 +1,5 @@
 """Fetch public training archives and check them against the release manifest."""
+
 from pathlib import Path
 from urllib.request import urlopen
 import hashlib

@@ -73,7 +73,10 @@ async function request(data) {
   if (!res.headers.get("Content-Type")?.includes("application/json"))
     throw Error("Service unavailable. Try again shortly.");
   const result = await res.json();
-  if (!res.ok) throw Error(result.error || "Request failed");
+  if (!res.ok)
+    throw Object.assign(Error(result.error || "Request failed"), {
+      status: res.status,
+    });
   return result;
 }
 function exportRows(rows, name) {
@@ -92,11 +95,12 @@ function exportRows(rows, name) {
     columns.map(cell).join(","),
     ...rows.map((row) => columns.map((key) => cell(row[key])).join(",")),
   ].join("\r\n");
+  download("\uFEFF" + text, name + ".csv", "text/csv;charset=utf-8");
+}
+function download(text, filename, type) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8" }),
-  );
-  a.download = name + ".csv";
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -209,24 +213,116 @@ const initial = {
   priority: "Medium",
   notes: "",
 };
+function portable({ title, notes, priority, state }) {
+  return { title, notes, priority, state };
+}
+async function mutate(action, selected, rows) {
+  try {
+    const { items } = await request({ ...selected, action });
+    const rest = rows.filter((r) => r.id !== selected.id);
+    return action === "delete" ? rest : [items[0], ...rest];
+  } catch (e) {
+    if (e.status && e.status < 500) throw e;
+    const current = await allItems();
+    const wanted = JSON.stringify(
+      portable({
+        ...selected,
+        title: selected.title.trim(),
+        notes: selected.notes.trim(),
+      }),
+    );
+    const matches = (r) => JSON.stringify(portable(r)) === wanted;
+    const item = current.find((t) => t.id === selected.id);
+    if (action === "delete" && !item) return current;
+    if (
+      action === "update" &&
+      item?.revision === selected.revision + 1 &&
+      matches(item)
+    )
+      return current;
+    const previous = new Set(rows.map((r) => r.id));
+    if (
+      action === "create" &&
+      current.some((t) => !previous.has(t.id) && matches(t))
+    )
+      return current;
+    throw Error(
+      "Could not confirm the change. Refresh the queue before retrying.",
+    );
+  }
+}
+function saveBackup(rows) {
+  const backup = JSON.stringify({
+    version: 1,
+    app: id,
+    records: rows.map(portable),
+  });
+  download(backup, id + "-backup.json", "application/json");
+}
+async function allItems() {
+  const found = new Map();
+  let cursor;
+  do {
+    const page = await request({ action: "list", cursor });
+    for (const item of page.items)
+      if (!found.has(item.id)) found.set(item.id, item);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return [...found.values()];
+}
+function missingItems(backup, rows, states) {
+  if (
+    backup?.version !== 1 ||
+    backup.app !== id ||
+    !Array.isArray(backup.records)
+  )
+    throw Error("Select a JSON backup from this tool.");
+  const key = (row) => JSON.stringify(portable(row));
+  const existing = new Map();
+  for (const row of rows)
+    existing.set(key(row), (existing.get(key(row)) || 0) + 1);
+  const result = [];
+  for (const row of backup.records) {
+    if (
+      typeof row?.title !== "string" ||
+      !row.title.trim() ||
+      row.title.length > 140 ||
+      typeof row.notes !== "string" ||
+      row.notes.length > 2500 ||
+      /[\u0000]/.test(row.title + row.notes) ||
+      !states.includes(row.state) ||
+      !["Low", "Medium", "High", "Urgent"].includes(row.priority)
+    )
+      throw Error("Check the backup. A record contains invalid fields.");
+    const k = key(row);
+    if (existing.get(k) > 0) existing.set(k, existing.get(k) - 1);
+    else result.push(portable(row));
+  }
+  return result;
+}
 function Queue({ job, setJob }) {
   const [rows, setRows] = useState([]),
     [selected, choose] = useState(initial),
     [filter, change] = useState(""),
     [busy, wait] = useState(true),
     [error, fail] = useState(""),
-    [status, info] = useState("");
+    [status, info] = useState(""),
+    [stage, setStage] = useState(""),
+    [rank, setRank] = useState("");
   const isJob = id === "jobs",
     type = isJob ? "application" : "ticket";
   const states = isJob
     ? ["Saved", "Applied", "Interview", "Offer", "Closed"]
     : ["Open", "In progress", "Waiting", "Resolved", "Closed"];
   const edit = selected.id;
-  const filtered = rows.filter((t) =>
-    [t.title, t.state, t.notes, t.priority]
-      .join(" ")
-      .toLowerCase()
-      .includes(filter.toLowerCase()),
+  const filtered = rows.filter(
+    (t) =>
+      (!stage || t.state === stage) &&
+      (!rank || t.priority === rank) &&
+      [t.title, t.state, t.notes, t.priority]
+        .join(" ")
+        .toLowerCase()
+        .includes(filter.toLowerCase()),
   );
   async function run(action) {
     if (
@@ -238,19 +334,80 @@ function Queue({ job, setJob }) {
     fail("");
     info("");
     try {
-      const { items } = await request(
-        action === "list" ? { action } : { ...selected, action },
-      );
-      if (action === "list") setRows(items);
+      if (action === "list") setRows(await allItems());
       else {
-        const rest = rows.filter((r) => r.id !== selected.id);
-        setRows(action === "delete" ? rest : [items[0], ...rest]);
+        setRows(await mutate(action, selected, rows));
         change("");
+        setStage("");
+        setRank("");
         choose(initial);
         info(action === "delete" ? "Deleted" : "Saved to your queue");
       }
     } catch (e) {
       fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  async function restore(file) {
+    if (!file) return;
+    wait(true);
+    fail("");
+    info("");
+    let saved = 0;
+    try {
+      if (file.size > 20000000)
+        throw Error("Choose a backup smaller than 20 MB.");
+      const backup = JSON.parse(await file.text());
+      const current = await allItems();
+      setRows(current);
+      const pending = missingItems(backup, current, states);
+      if (!pending.length) {
+        info("No new records to restore.");
+        return;
+      }
+      if (
+        !confirm(
+          "Add " +
+            pending.length +
+            " records and skip " +
+            (backup.records.length - pending.length) +
+            " exact matches? Existing records stay unchanged.",
+        )
+      )
+        return;
+      let displayed = current;
+      for (let i = 0; i < pending.length; i += 25) {
+        const records = pending.slice(i, i + 25);
+        try {
+          const { items } = await request({ action: "restore", records });
+          displayed = [...items, ...displayed];
+        } catch (e) {
+          // An interrupted response can hide a successful insert. Reconcile
+          // against the saved data before suggesting any further action.
+          const fresh = await allItems();
+          setRows(fresh);
+          const expected = {
+            app: id,
+            version: 1,
+            records: [...displayed, ...records],
+          };
+          if (missingItems(expected, fresh, states).length) throw e;
+          displayed = fresh;
+        }
+        saved += records.length;
+        setRows(displayed);
+        info("Restored " + saved + " of " + pending.length);
+      }
+      change("");
+      setStage("");
+      setRank("");
+    } catch (e) {
+      fail(
+        e instanceof SyntaxError
+          ? "Choose a valid JSON backup."
+          : e.message + (saved ? " Reload before retrying." : ""),
+      );
     } finally {
       wait(false);
     }
@@ -288,59 +445,61 @@ function Queue({ job, setJob }) {
               run(edit ? "update" : "create");
             }}
           >
-            <h3>
-              {edit ? "Edit" : "New"} {type}
-            </h3>
-            <Input
-              label={isJob ? "Job title and company" : "Subject"}
-              {...bind("title")}
-              required
-              maxLength={140}
-            />
-            <div className="pair">
-              <Combo label="Status" choices={states} {...bind("state")} />
-              <Combo
-                label="Priority"
-                choices={["Low", "Medium", "High", "Urgent"]}
-                {...bind("priority")}
+            <fieldset disabled={busy}>
+              <h3>
+                {edit ? "Edit" : "New"} {type}
+              </h3>
+              <Input
+                label={isJob ? "Job title and company" : "Subject"}
+                {...bind("title")}
+                required
+                maxLength={140}
               />
-            </div>
-            <label>
-              Notes
-              <textarea {...bind("notes")} rows={4} maxLength={2500} />
-            </label>
-            <div className="actions">
-              <Button disabled={busy}>
-                {edit ? <Check /> : <Plus />}
-                {edit ? "Save changes" : "Create " + type}
-              </Button>
-              {edit && (
-                <>
-                  <Button
-                    type="button"
-                    disabled={busy}
-                    variant="outline"
-                    onClick={() => choose(initial)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    disabled={busy}
-                    onClick={() => run("delete")}
-                  >
-                    <Trash2 />
-                    Delete
-                  </Button>
-                </>
-              )}
-            </div>
+              <div className="pair">
+                <Combo label="Status" choices={states} {...bind("state")} />
+                <Combo
+                  label="Priority"
+                  choices={["Low", "Medium", "High", "Urgent"]}
+                  {...bind("priority")}
+                />
+              </div>
+              <label>
+                Notes
+                <textarea {...bind("notes")} rows={4} maxLength={2500} />
+              </label>
+              <div className="actions">
+                <Button disabled={busy}>
+                  {edit ? <Check /> : <Plus />}
+                  {edit ? "Save changes" : "Create " + type}
+                </Button>
+                {edit && (
+                  <>
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      variant="outline"
+                      onClick={() => choose(initial)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      disabled={busy}
+                      onClick={() => run("delete")}
+                    >
+                      <Trash2 />
+                      Delete
+                    </Button>
+                  </>
+                )}
+              </div>
+            </fieldset>
             <ErrorLine message={error} />
             <span role="status">{status}</span>
             <small>
               Private to this browser for 90 days after last use. Clearing
-              cookies loses access. Export before switching devices. Avoid
+              cookies loses access. Back up before switching devices. Avoid
               confidential details.
             </small>
           </form>
@@ -365,10 +524,31 @@ function Queue({ job, setJob }) {
               <RefreshCcw />
             </Button>
           </div>
+          <div className="pair">
+            <label>
+              Filter by stage
+              <select value={stage} onChange={(e) => setStage(e.target.value)}>
+                <option value="">All stages</option>
+                {states.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Filter by priority
+              <select value={rank} onChange={(e) => setRank(e.target.value)}>
+                <option value="">All priorities</option>
+                {["Low", "Medium", "High", "Urgent"].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+          </div>
           <div className="rows">
             {filtered.map((t) => (
               <button
                 key={t.id}
+                disabled={busy}
                 className="record"
                 aria-pressed={edit === t.id}
                 onClick={() => {
@@ -389,7 +569,7 @@ function Queue({ job, setJob }) {
             <Empty>
               {busy
                 ? "Loading your queue…"
-                : filter
+                : filter || stage || rank
                   ? "No matches."
                   : "Your queue is empty. Create a " +
                     type +
@@ -397,9 +577,40 @@ function Queue({ job, setJob }) {
             </Empty>
           )}
           <div className="flex">
-            <small>Latest 250 records</small>
+            <small>
+              {filtered.length} of {rows.length} shown
+            </small>
             <DownloadButton rows={filtered} name={id} title="Export CSV" />
           </div>
+          <details className="backup">
+            <summary>Back up or restore this queue</summary>
+            <p>
+              Keep this plain-text file private. It contains all saved titles,
+              notes, priorities and stages. Restore adds missing records with
+              new IDs. Edits can appear as separate records.
+            </p>
+            <Button
+              variant="outline"
+              disabled={busy || !rows.length}
+              onClick={() => saveBackup(rows)}
+            >
+              <Download />
+              Back up all
+            </Button>
+            <label>
+              Restore from JSON
+              <input
+                type="file"
+                accept=".json,application/json"
+                disabled={busy}
+                onChange={(e) => {
+                  const f = e.target.files[0];
+                  e.target.value = "";
+                  restore(f);
+                }}
+              />
+            </label>
+          </details>
         </Card>
       </div>
     </div>
@@ -422,11 +633,11 @@ const actions = {
   sms: "Check message",
 };
 const metrics = {
-  ipl: "Evaluated on 142 IPL matches from 2025–26. Mean absolute error was 14.8 runs, compared with 19.2 for run rate. No live feed, venue or player adjustments.",
-  sms: "On 1,032 held-out historical messages, 6 legitimate messages were flagged and 7 spam messages were missed. New scams and other languages may be missed. Never rely on a low score to trust a sender.",
+  ipl: "On 142 held-out matches, average error was 14.8 runs versus 19.2 for run rate. Historical ranges covered 1,701 of 2,096 eligible states. No live feed or venue adjustments.",
+  sms: "Of 1,032 historical messages, 13 received no score, 6 legitimate texts were flagged and 7 spam texts were missed. A low score cannot verify a sender.",
   demand:
-    "The model learned from Washington, DC bike rentals in 2011–12. Use your backtest to check fit. Holidays, stockouts and weather changes can affect demand.",
-  jobs: "Looks for literal phrases in the posting. Coverage reflects how many of your terms appear. It does not estimate your chances of being hired.",
+    "Trained on Washington, DC bike rentals in 2011–12. The recent error range covered 107 of 147 test days. Holidays, stockouts and weather can change demand.",
+  jobs: "Matches skill phrases and selected aliases. Coverage counts each skill once. It does not estimate your chances of being hired.",
   csv: "Column suggestions use heading aliases and sample values. Review them before exporting. Up to 2,000 rows. Files are processed in memory.",
 };
 function Analysis({ onSave }) {
@@ -551,9 +762,30 @@ function Analysis({ onSave }) {
                     />
                   </label>
                   <small>
-                    Enter at least 14 consecutive days separated by commas or
-                    spaces. Include zeros. Enter 28 days to compare methods
-                    automatically.
+                    Enter at least 14 consecutive daily counts separated by
+                    commas or spaces. Include zeros. With 28 days the tool
+                    selects the method with the smallest recent error.
+                  </small>
+                  <label>
+                    Or upload a date,count CSV
+                    <input
+                      type="file"
+                      accept=".csv,.tsv,text/csv"
+                      onChange={async (e) => {
+                        const f = e.target.files[0];
+                        if (!f) return;
+                        if (f.size > 50000) {
+                          set("counts", "");
+                          fail("Choose a CSV under 50 KB.");
+                          return;
+                        }
+                        set("counts", await f.text());
+                      }}
+                    />
+                  </label>
+                  <small>
+                    Use YYYY-MM-DD dates in ascending order. Missing or repeated
+                    days are flagged.
                   </small>
                 </>
               )}
@@ -636,7 +868,24 @@ function Result({ r, map, setMap, apply, busy, save }) {
         <div className="track">
           <div style={{ width: 5 * (20 - r.overs_left) + "%" }} />
         </div>
-        <Stat label="Runs still to come" value={r.remaining} />
+        {r.historical_range ? (
+          <>
+            <Stat
+              label="Historical error range"
+              value={r.historical_range.join("–") + " runs"}
+            />
+            <small>
+              Based on {r.reference_states} previous innings at this over.
+              Actual scores can fall outside this range.
+            </small>
+          </>
+        ) : (
+          <p className="error">
+            This score or wicket count is outside the training history at this
+            over. Treat the projection as an extrapolation.
+          </p>
+        )}
+        <Stat label="Estimated additional runs" value={r.remaining} />
         <Stat label="Overs left" value={r.overs_left} />
         <Stat label="Current run rate" value={r.pace} />
         <Stat label="At this pace" value={r.run_rate} />
@@ -649,6 +898,11 @@ function Result({ r, map, setMap, apply, busy, save }) {
         <h3>Skill coverage</h3>
         <Stat label="Found" value={r.matched.join(", ") || "None"} />
         <Stat label="Not mentioned" value={r.missing.join(", ") || "None"} />
+        {Object.entries(r.evidence)
+          .filter(([k, v]) => k !== v)
+          .map(([k, v]) => (
+            <Stat key={k} label={k} value={"Matched “" + v + "”"} />
+          ))}
         <p>{r.signals.concat(r.experience).join(" · ")}</p>
         <Button
           onClick={() =>
@@ -670,11 +924,25 @@ function Result({ r, map, setMap, apply, busy, save }) {
   if (id === "demand")
     return (
       <>
-        <small>Tomorrow · {r.method}</small>
+        <small>
+          {r.date || "Next day"} · {r.method}
+        </small>
         <div className="number">
           {r.forecast}
           <em> units</em>
         </div>
+        {r.recent_error_range && (
+          <>
+            <Stat
+              label="Recent error range"
+              value={r.recent_error_range.join("–")}
+            />
+            <small>
+              Uses the 80th percentile of this method’s recent absolute errors.
+              Future demand may fall outside the range.
+            </small>
+          </>
+        )}
         <div className="bars" title="Recent counts">
           {r.recent.map((n, i) => (
             <div
@@ -698,6 +966,13 @@ function Result({ r, map, setMap, apply, busy, save }) {
             value={v + " / " + (r.mae[k] ?? "—")}
           />
         ))}
+        {!!r.backtest.length && (
+          <DownloadButton
+            rows={r.backtest}
+            name="forecast-history"
+            title="Download backtest"
+          />
+        )}
       </>
     );
   if (id === "sms")
@@ -709,8 +984,10 @@ function Result({ r, map, setMap, apply, busy, save }) {
         </div>
         <h3>{r.label}</h3>
         <p>
-          {r.coverage}% of distinct terms recognized. Positive weights raise the
-          score.
+          {r.coverage}% of distinct terms recognized.{" "}
+          {r.score == null
+            ? "At least two known terms and 30% coverage are required."
+            : "Positive weights raise the score."}
         </p>
         <div className="actions">
           {r.signals.map((s) => (
@@ -777,6 +1054,21 @@ function Result({ r, map, setMap, apply, busy, save }) {
               Record {t.row} · {t.reason}
             </small>
           ))}
+          {!!r.issues.length && (
+            <details>
+              <summary>{r.issues.length} contact checks</summary>
+              {r.issues.slice(0, 10).map((issue, i) => (
+                <small key={i}>
+                  Record {issue.row} · {issue.detail}
+                </small>
+              ))}
+              <DownloadButton
+                rows={r.issues}
+                name="contact-checks"
+                title="Download all checks"
+              />
+            </details>
+          )}
           <div className="actions">
             <DownloadButton
               rows={r.records}

@@ -8,7 +8,9 @@ Unexpected texts can pose as payment problems or job offers. The [FTC describes 
 
 **Data.** Almeida and Hidalgo (2011), [SMS Spam Collection](https://doi.org/10.24432/C5CC84), UCI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The archive contains 5,574 lines. Normalizing case and whitespace and keeping the first occurrence yielded 5,159 unique messages. The stratified random split used seed 42, with 4,127 training and 1,032 test messages. The vocabulary and IDF values were fitted only on training messages.
 
-**Model.** Sublinear term frequency, L2-normalized TF-IDF, ASCII alphanumeric tokens, minimum document frequency 3. Logistic regression uses balanced class weights, C of 6 and a decision threshold of 0.5. Term contributions are signed contributions to the logit. The score is uncalibrated. The UI abstains on inputs with no known tokens.
+**Model.** Sublinear term frequency, L2-normalized TF-IDF, ASCII alphanumeric tokens, minimum document frequency 3. Logistic regression uses balanced class weights, C of 6 and a decision threshold of 0.5. Term contributions are signed contributions to the logit. The score is uncalibrated.
+
+**Serving check.** The endpoint requires at least two distinct recognized words and 30% vocabulary coverage. Non-Latin words count toward the denominator. This operational threshold is a heuristic to avoid scoring unknown text from a single recognizable word. On the same test split it returned 1,019 scores and abstained on 13 legitimate messages. Among scored messages there were 121 true positives, 885 true negatives, six false positives and seven false negatives. The baseline table below evaluates the underlying classifier on the full set.
 
 | Method | Spam precision | Recall | F1 |
 |---|---:|---:|---:|
@@ -31,6 +33,9 @@ An operator can compare tomorrow's workload forecast with the simpler decision t
 | Previous week | 1,194.73 | 1,759.66 |
 | Yesterday | 878.39 | 1,282.32 |
 | Learned blend | 807.07 | 1,199.22 |
+| Live selection and integer rounding | 800.13 | 1,185.27 |
+
+Each live forecast used up to 74 prior observations, including 14 days of warm-up for the rolling comparison. The displayed range extends by the rounded-up 80th percentile of recent absolute errors on both sides, with a lower bound of zero. It contained the observation on 107 of 147 held-out days (72.8%) and averaged 2,152 rentals in width. This is historical context, with no guaranteed future coverage.
 
 The live tool reports each method’s recent mean absolute error for up to 60 rolling days. With 28 or more input days it chooses the lowest local error. With less history it uses the learned blend. The selection window is not an independent estimate of the selected method's future accuracy. Retail, staffing and other domains require their own checks. The inputs must represent consecutive days. Weather, holidays, local shocks and lost sales are unobserved.
 
@@ -47,6 +52,8 @@ This product uses data from [Cricsheet](https://cricsheet.org/downloads/), avail
 
 Errors use continuous outputs before display rounding and weight every observed state equally. States from the same game are correlated. No team, player, weather, live data or second-innings outcome is used. These are separate models from the legacy repository.
 
+**Historical ranges.** For each season in 2022–24, fit regressions on all earlier seasons and measure the absolute error of rounded projections. Pool these calibration errors by completed over. Use the nearest-rank 80th percentile as the distance on each side of the forecast, with a floor at the current score. The range is withheld when runs or wickets fall outside the observed training bounds for that over. In 2025–26 the deployed function returned ranges on 2,096 of 2,112 test states. Of those, 1,701 (81.2%) contained the actual total. Mean range width was 48.6 runs. The 16 excluded states still receive a point estimate and an extrapolation warning.
+
 ## Reproduce the run
 
 Download public archives into a local data directory with `python training/download.py`. Check the hashes against the report. The Cricsheet endpoint changes as games are added. Use a matching archive for the original split and metrics. Running training regenerates the models and metrics in your working directory. Preserve the released files if comparing experiments.
@@ -60,6 +67,9 @@ For Colab, use the [official CLI](https://github.com/googlecolab/google-colab-cl
 
 ```sh
 colab new -s live-eval
+echo "import os; os.makedirs('/content/core',exist_ok=True)" | colab exec -s live-eval
+colab upload -s live-eval core/analysis.py /content/core/analysis.py
+colab upload -s live-eval core/__init__.py /content/core/__init__.py
 colab upload -s live-eval data/sms.zip /content/sms.zip
 colab upload -s live-eval data/bikes.zip /content/bikes.zip
 colab upload -s live-eval data/ipl_json.zip /content/ipl_json.zip

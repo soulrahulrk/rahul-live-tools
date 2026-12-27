@@ -295,6 +295,28 @@ select {
 .actions input {
   flex: 1;
 }
+details {
+  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+  color: var(--dim);
+}
+details > * + * {
+  margin-top: 12px;
+}
+details p {
+  font-size: 14px;
+}
+summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+.backup input {
+  font-size: 14px;
+}
+fieldset {
+  min-inline-size: 0;
+}
 [data-slot="button"] {
   border: 0;
   border-radius: min(12px, var(--radius));

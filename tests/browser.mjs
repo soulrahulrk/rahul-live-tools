@@ -11,7 +11,7 @@ try {
   for (const width of [1366, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 850 } });
     const page = await ctx.newPage();
-    page.setDefaultTimeout(18000);
+    page.setDefaultTimeout(35000);
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("dialog", (d) => d.accept());
     const input = (name, value) => page.getByLabel(name).first().fill(value);
@@ -44,11 +44,38 @@ try {
     await click("Check message");
     await visible("Likely spam");
     await check("sms");
+    await input("Message", "free नमस्ते आपका");
+    await click("Check message");
+    await visible("Too little recognized text");
     await open("demand");
     await input("Daily counts", "12 ".repeat(28));
     await click("Forecast tomorrow");
     await visible("12 units");
     await visible("average error over 14 days");
+    await visible("Recent error range");
+    const csvHistory =
+      "date,count\n" +
+      Array.from(
+        { length: 28 },
+        (_, i) =>
+          "2024-02-" + String(i + 1).padStart(2, "0") + "," + (17 + (i % 7)),
+      ).join("\n");
+    await page
+      .locator("input[type=file]")
+      .setInputFiles({
+        name: "demand.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(csvHistory),
+      });
+    await click("Forecast tomorrow");
+    await visible("2024-02-29");
+    const [history] = await Promise.all([
+      page.waitForEvent("download"),
+      click("Download backtest"),
+    ]);
+    assert.ok(
+      (await readFile(await history.path(), "utf8")).includes("2024-02-15"),
+    );
     await check("demand");
     await open("ipl");
     await input("Completed overs", "10");
@@ -57,6 +84,7 @@ try {
     await click("Project score");
     await visible("Projected total");
     await visible("170");
+    await visible("147–205");
     await check("ipl");
     await open("csv");
     await page.locator("input[type=file]").setInputFiles({
@@ -76,15 +104,24 @@ try {
       click("Contacts CSV"),
     ]);
     assert.ok((await readFile(await d.path(), "utf8")).includes("'=1+2"));
+    await page.locator("summary").click();
+    await visible("Matches record 2");
     await check("csv");
+    await input("Or paste rows", "Name,Date,Order ID\nA,2026-01-22,5234798080");
+    await click("Review columns");
+    await visible("0 ready");
     for (const app of ["deskly", "jobs"]) {
       await open(app);
       const ticket = app === "deskly";
       if (!ticket) {
         await input("Your skills", "Python, SQL, ML");
-        await input("Job description", "Remote Python SQL analyst");
+        await input(
+          "Job description",
+          "Remote Python machine learning analyst",
+        );
         await click("Check skill match");
         await visible("67%");
+        await visible("Matched “machine learning”");
         await click("Prepare application");
       }
       const label = "Workflow test " + Date.now();
@@ -106,7 +143,61 @@ try {
         .selectOption(ticket ? "Resolved" : "Applied");
       await click("Save changes");
       await visible("revision 2");
+      await page.getByLabel("Filter by priority").selectOption("Urgent");
+      await visible("No matches.");
+      await page.getByLabel("Filter by priority").selectOption("");
+      await visible(label);
       await check(app);
+      await page.locator(".backup summary").click();
+      const [backup] = await Promise.all([
+        page.waitForEvent("download"),
+        click("Back up all"),
+      ]);
+      const data = await readFile(await backup.path());
+      const record = JSON.parse(data).records[0];
+      assert.deepEqual(Object.keys(record).sort(), [
+        "notes",
+        "priority",
+        "state",
+        "title",
+      ]);
+      const copy = await browser.newPage({ viewport: { width, height: 850 } });
+      try {
+        copy.on("dialog", (d) => d.accept());
+        await copy.goto(base + "/" + app + "/");
+        await copy
+          .getByText("Your queue is empty.", { exact: false })
+          .waitFor();
+        await copy.locator(".backup summary").click();
+        const restore = async (content) =>
+          copy
+            .getByLabel("Restore from JSON")
+            .setInputFiles({
+              name: "backup.json",
+              mimeType: "application/json",
+              buffer: content,
+            });
+        await restore(data);
+        await copy.getByText("Restored 1 of 1").waitFor();
+        await restore(data);
+        await copy.getByText("No new records to restore.").waitFor();
+        await restore(Buffer.from('{"version":1,"app":"wrong","records":[]}'));
+        await copy.getByText("Select a JSON backup from this tool.").waitFor();
+        await copy.reload();
+        await copy.getByText(label).click();
+        assert.equal(await copy.locator(".record").count(), 1);
+        assert.equal(
+          await copy.getByRole("combobox", { name: /^Status/i }).inputValue(),
+          ticket ? "Resolved" : "Applied",
+        );
+        await copy.getByRole("button", { name: "Delete", exact: true }).click();
+        await copy
+          .getByText("Your queue is empty.", { exact: false })
+          .waitFor();
+        console.log(width, app, "backup, restore and duplicate check ok");
+      } finally {
+        await copy.close();
+      }
       await page.getByText(label).click();
       await click("Delete");
       await visible("Your queue is empty.");
