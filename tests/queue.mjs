@@ -68,6 +68,21 @@ try {
       console.log(app, "cookie refusal, expiry and recovery ok");
       wrote = true;
       await button(first, create).click();
+      await waitFor(first, "Updated within 24h");
+      await first.getByLabel("Last update").selectOption("7");
+      await waitFor(first, "No matches.");
+      await first.clock.setFixedTime(new Date(Date.now() + 8 * 86400000));
+      await first.getByLabel("Sort queue").selectOption("priority");
+      await first.getByLabel("Search queue").fill("check Temporary");
+      await waitFor(first, "Updated 8d ago");
+      assert.ok(
+        await first.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await first.getByRole("button", { name: /Clear filters/ }).click();
+      assert.equal(await first.getByLabel("Last update").inputValue(), "");
+      console.log(app, "follow-up filter and reversed search passed");
       await first.getByText(label).click();
       const second = await ctx.newPage();
       await second.goto(url);

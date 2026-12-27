@@ -12,6 +12,10 @@ Issue Radar and four focused rebuilds run on a single Vercel project. Each route
 | [Innings](https://rahul-live-tools.vercel.app/ipl/) | Estimate an IPL total and batting-side win chance or assess a chase | [Two boosted models](https://github.com/soulrahulrk/ipl-prediction/tree/3e8ef3c). Manual inputs only. |
 | [Jobfind](https://rahul-live-tools.vercel.app/jobs/) | Compare skills with a posting and save an application through the offer stage | Phrase matching with a curated alias list and visible evidence. [Local scanners and Gmail](https://github.com/soulrahulrk/Jobfind) remain offline. The app never applies or sends mail. |
 
+## Follow-up in Deskly and Jobfind
+
+Last update filters show active tickets or applications untouched for at least the selected number of full 24-hour periods. Closed and resolved records are excluded from this filter. The browser clock determines age. Use Urgent first to break priority ties by oldest update. Search words can appear in any order across title, notes, priority and status. Export CSV uses the filtered list. Back up all includes every record. These filters do not schedule reminders.
+
 ## Document review in CSV Importer
 
 Open [the importer](https://rahul-live-tools.vercel.app/csv/) and expand Search PDFs and CSVs. Select files together. This panel uses PDF.js and Papa Parse locally. The separate contact form sends its input to the hosted Python service.

@@ -313,7 +313,15 @@ function missingItems(backup, rows, states) {
   }
   return result;
 }
+import { age, queueView } from "./queue.mjs";
 function Queue({ job, setJob }) {
+  const [days, setDays] = useState(""),
+    [sort, setSort] = useState(""),
+    [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((x) => x + 1), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [rows, setRows] = useState([]),
     [selected, choose] = useState(initial),
     [filter, change] = useState(""),
@@ -365,15 +373,8 @@ function Queue({ job, setJob }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const filtered = rows.filter(
-    (t) =>
-      (!stage || t.state === stage) &&
-      (!rank || t.priority === rank) &&
-      [t.title, t.state, t.notes, t.priority]
-        .join(" ")
-        .toLowerCase()
-        .includes(filter.toLowerCase()),
-  );
+  const now = Date.now();
+  const filtered = queueView(rows, { filter, stage, rank, days, sort, now });
   async function run(action) {
     if (
       action === "delete" &&
@@ -394,6 +395,7 @@ function Queue({ job, setJob }) {
         change("");
         setStage("");
         setRank("");
+        setDays("");
         choose(initial);
         info(action === "delete" ? "Deleted" : "Saved to your queue");
       }
@@ -470,6 +472,7 @@ function Queue({ job, setJob }) {
       change("");
       setStage("");
       setRank("");
+      setDays("");
     } catch (e) {
       if (e.status === 428) setReady(false);
       fail(
@@ -633,6 +636,27 @@ function Queue({ job, setJob }) {
           </div>
           <div className="pair">
             <label>
+              Last update
+              <select value={days} onChange={(e) => setDays(e.target.value)}>
+                <option value="">Any time</option>
+                {[1, 3, 7, 14, 30].map((n) => (
+                  <option key={n} value={n}>
+                    Active · {n}+ {n === 1 ? "day" : "days"} ago
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Sort queue
+              <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                <option value="">Newest update</option>
+                <option value="oldest">Oldest update</option>
+                <option value="priority">Urgent first</option>
+              </select>
+            </label>
+          </div>
+          <div className="pair">
+            <label>
               Filter by stage
               <select value={stage} onChange={(e) => setStage(e.target.value)}>
                 <option value="">All stages</option>
@@ -652,6 +676,19 @@ function Queue({ job, setJob }) {
             </label>
           </div>
           <div className="rows">
+            {(days || rank || stage || filter) && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  change("");
+                  setRank("");
+                  setStage("");
+                  setDays("");
+                }}
+              >
+                Clear filters ({filtered.length} of {rows.length} shown)
+              </Button>
+            )}
             {filtered.map((t) => (
               <button
                 key={t.id}
@@ -666,6 +703,15 @@ function Queue({ job, setJob }) {
                 <span className="tag">{t.state}</span>
                 <small>
                   {t.priority} · revision {t.revision}
+                  {age(t, now) !== null && (
+                    <span title={new Date(t.updated_at).toLocaleString()}>
+                      {" "}
+                      ·{" "}
+                      {age(t, now) === 0
+                        ? "Updated within 24h"
+                        : "Updated " + age(t, now) + "d ago"}
+                    </span>
+                  )}
                 </small>
               </button>
             ))}
@@ -676,7 +722,7 @@ function Queue({ job, setJob }) {
                 ? "Loading your queue…"
                 : !ready
                   ? "Queue unavailable. Check the message and refresh."
-                  : filter || stage || rank
+                  : filter || stage || rank || days
                     ? "No matches."
                     : "Your queue is empty. Create a " +
                       type +

@@ -26,7 +26,7 @@ jobs:
           python-version: '3.13'
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --test tests/invoices.mjs
+      - run: node --test tests/invoices.mjs tests/followup.mjs
       - run: python -m unittest discover -s tests
       - run: npx playwright install --with-deps chromium
       - name: Verify the built importer and Issue Radar on loopback
