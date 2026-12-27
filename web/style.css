@@ -440,6 +440,19 @@ em {
   border-color: var(--accent);
   background: var(--soft);
 }
+.file-search {
+  margin-bottom: 24px;
+  overflow-wrap: anywhere;
+}
+.file-search summary {
+  cursor: pointer;
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--accent);
+}
+.file-search > * + * {
+  margin-top: 14px;
+}
 .conflict {
   display: grid;
   gap: 10px;

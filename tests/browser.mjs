@@ -49,7 +49,7 @@ try {
     await visible("147–205");
     await check("ipl");
     await open("csv");
-    await page.locator("input[type=file]").setInputFiles({
+    await page.locator("form input[type=file]").setInputFiles({
       name: "leads.csv",
       mimeType: "text/csv",
       buffer: Buffer.from(
@@ -66,7 +66,7 @@ try {
       click("Contacts CSV"),
     ]);
     assert.ok((await readFile(await d.path(), "utf8")).includes("'=1+2"));
-    await page.locator("summary").click();
+    await page.getByText(/contact checks/).click();
     await visible("Matches record 2");
     await check("csv");
     await input("Or paste rows", "Name,Date,Order ID\nA,2026-01-22,5234798080");

@@ -4,7 +4,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "python -m unittest discover -s tests",
-    "verify": "node tests/browser.mjs && node tests/radar.mjs && node tests/queue.mjs"
+    "verify": "node tests/browser.mjs && node tests/radar.mjs && node tests/queue.mjs && node tests/search.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "6.0.0",
@@ -14,6 +14,8 @@
     "clsx": "2.1.1",
     "esbuild": "0.28.2",
     "lucide-react": "1.96.0",
+    "papaparse": "5.7.2",
+    "pdfjs-dist": "6.5.438",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },

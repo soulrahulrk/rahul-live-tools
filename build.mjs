@@ -1,17 +1,22 @@
 import { build } from "esbuild";
-import { mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, writeFile, rm, copyFile } from "node:fs/promises";
 for (const retired of ["sms", "demand"]) {
   await rm("dist/" + retired + "/index.html", { force: true });
 }
 await build({
   entryPoints: ["web/app.jsx", "web/radar.jsx"],
   bundle: true,
+  splitting: true,
   format: "esm",
   outdir: "dist",
   minify: true,
   loader: { ".woff2": "file", ".woff": "file" },
   define: { "process.env.NODE_ENV": '"production"' },
 });
+await copyFile(
+  "node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
+  "dist/pdf.worker.mjs",
+);
 for (const [path, name] of Object.entries({
   "": "Tools",
   radar: "Issue Radar",

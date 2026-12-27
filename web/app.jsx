@@ -16,6 +16,7 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { Button } from "./button";
+import SearchFiles from "./search.jsx";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
@@ -36,8 +37,8 @@ const catalog = {
   csv: [
     Files,
     "Lead mapper",
-    "Clean a contact list",
-    "Match columns, review skipped rows and download a CRM-ready CSV.",
+    "Review documents and CSVs",
+    "Check invoices against purchase orders, search documents or clean a contact list.",
   ],
   ipl: [
     ChartNoAxesCombined,
@@ -1054,6 +1055,7 @@ function App() {
   return (
     <main>
       <Banner />
+      {id === "csv" && <SearchFiles exportRows={exportRows} />}
       {!id ? (
         <Menu />
       ) : id === "jobs" ? (

@@ -8,9 +8,19 @@ Issue Radar and four focused rebuilds run on a single Vercel project. Each route
 |---|---|---|
 | [Issue Radar](https://rahul-live-tools.vercel.app/radar/) | Find related reports, compare a trained ranker with BM25, and export a decision log | Public GitHub search or JSON import. [Offline batch triage and Colab evaluation](RADAR.md). No automated issue writes. |
 | [Deskly](https://rahul-live-tools.vercel.app/deskly/) | Create a ticket, edit priority and status, search notes and export the queue | Personal queue. Team permissions, customer mail and the full audit trail belong to the [original project](https://github.com/soulrahulrk/deskly). |
-| [Lead mapper](https://rahul-live-tools.vercel.app/csv/) | Upload or paste CSV, correct column mappings and download valid contacts and skipped rows | Deterministic aliases and sample values. The [original provider adapters](https://github.com/soulrahulrk/ai-csv-importer) and direct CRM writes are outside this release. |
+| [Lead mapper](https://rahul-live-tools.vercel.app/csv/) | Search PDFs and CSVs, reconcile invoice totals and clean contact lists | Deterministic aliases and sample values. The [original provider adapters](https://github.com/soulrahulrk/ai-csv-importer) and direct CRM writes are outside this release. |
 | [Innings](https://rahul-live-tools.vercel.app/ipl/) | Estimate a first-innings IPL total at a completed over and compare with run rate | New compact regression models. The [original project](https://github.com/soulrahulrk/ipl-prediction) also explores win prediction. No live sports feed. |
 | [Jobfind](https://rahul-live-tools.vercel.app/jobs/) | Compare skills with a posting and save an application through the offer stage | Phrase matching with a curated alias list and visible evidence. [Local scanners and Gmail](https://github.com/soulrahulrk/Jobfind) remain offline. The app never applies or sends mail. |
+
+## Document review in CSV Importer
+
+Open [the importer](https://rahul-live-tools.vercel.app/csv/) and expand Search PDFs and CSVs. Select files together. This panel uses PDF.js and Papa Parse locally. The separate contact form sends its input to the hosted Python service.
+
+- Search for words on the same PDF page or CSV record. Export includes the file, page or record number and a short excerpt. The browser displays the first 30 results. No OCR or semantic search is included.
+- For invoice review, select one text PDF per invoice or a CSV with Supplier, Invoice, PO, Subtotal, Tax, Total. Add a reference CSV with Supplier, PO, PO Total. Use unique file names. Duplicate reference numbers are flagged. A PDF must contain recognizable English labels such as Invoice No, PO, Subtotal, Tax and Grand Total. Check each extracted value manually.
+- Totals are compared as integer paise. Use INR, one invoice per PO and one combined tax field. Fees, discounts, partial shipments, credit notes and split tax lines require manual reconciliation. The checker compares totals only. Possible duplicates use supplier name and invoice number within the selected files. No model, accounting system access or approval workflow is involved.
+- Edits are temporary. Export the review before clearing files. Limits are 10 files, 20 MB combined, 150 pages per PDF, 10,000 records per CSV, 20,000 indexed units, four million characters and 2,000 invoice or PO rows.
+- Run `node tests/search.mjs` with Playwright Chromium. The test generates a two-page PDF, checks record and page references, flags duplicates and amount discrepancies, corrects them, verifies exports and checks that no POST occurred before using the separate contact form.
 
 ## Run locally
 
