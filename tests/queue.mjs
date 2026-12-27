@@ -73,6 +73,10 @@ try {
       await waitFor(first, "No matches.");
       const savedAt = Date.parse((await records())[0].updated_at);
       await first.clock.setFixedTime(new Date(savedAt + 8 * 86400000));
+      if (app === "deskly") {
+        await first.getByLabel("Last update").selectOption("overdue");
+        await waitFor(first, "Review overdue");
+      }
       await first.getByLabel("Sort queue").selectOption("priority");
       await first.getByLabel("Search queue").fill("check Temporary");
       await first

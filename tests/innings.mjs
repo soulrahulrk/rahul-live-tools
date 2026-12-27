@@ -45,6 +45,8 @@ try {
     }
     await run(10, 0, 63, 3, 155.24389755120876, 0.26973365166170443);
     await page.getByText("155 runs").waitFor();
+    await page.getByText("Compare the next six legal balls").click();
+    await page.getByText("+8 runs · 1 lost").waitFor();
     await page.getByLabel("Batting side").selectOption("2");
     await page.getByLabel("First innings total").fill("155");
     await run(15, 1, 139, 5, 168.74833315560318, 0.9777890411075635);

@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timezone
 
 from core.analysis import field, load
-from core.ranking import FEATURES, Index, Report, predict, words
+from core.ranking import FEATURES, Index, Report, predict, words, fuse
 
 
 def parsed(row):
@@ -62,6 +62,7 @@ def compare(data):
     ranked = sorted(
         ((predict(v, model), k) for k, v in candidates), key=lambda row: -row[0]
     )
+    combined = {key: i for i, key in enumerate(fuse([k for _, k in ranked], bm25), 1)}
     matches = []
     ranks = {k: (i, score) for i, (score, k) in enumerate(ranked, 1)}
     for position, (key, doc) in enumerate(index.docs.items(), 1):
@@ -96,6 +97,7 @@ def compare(data):
                 missing=sorted(query.head - doc.tokens.keys())[:6],
                 bm25_rank=bm25.index(key) + 1 if key in bm25 else None,
                 model_rank=rank,
+                fusion_rank=combined.get(key),
                 source_order=position,
                 rank_score=round(score, 6) if score is not None else None,
             )

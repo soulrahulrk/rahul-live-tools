@@ -313,7 +313,7 @@ function missingItems(backup, rows, states) {
   }
   return result;
 }
-import { age, queueView } from "./queue.mjs";
+import { age, queueView, overdue } from "./queue.mjs";
 function Queue({ job, setJob }) {
   const [days, setDays] = useState(""),
     [sort, setSort] = useState(""),
@@ -639,6 +639,9 @@ function Queue({ job, setJob }) {
               Last update
               <select value={days} onChange={(e) => setDays(e.target.value)}>
                 <option value="">Any time</option>
+                {!isJob && (
+                  <option value="overdue">Past priority target</option>
+                )}
                 {[1, 3, 7, 14, 30].map((n) => (
                   <option key={n} value={n}>
                     Active · {n}+ {n === 1 ? "day" : "days"} ago
@@ -675,6 +678,12 @@ function Queue({ job, setJob }) {
               </select>
             </label>
           </div>
+          {!isJob && (
+            <small>
+              Review targets since the last update · Urgent 4h, High 24h, Medium
+              72h, Low 7 days. Includes weekends.
+            </small>
+          )}
           <div className="rows">
             {(days || rank || stage || filter) && (
               <Button
@@ -702,6 +711,7 @@ function Queue({ job, setJob }) {
                 <b>{t.title}</b>
                 <span className="tag">{t.state}</span>
                 <small>
+                  {!isJob && overdue(t, now) && <b>Review overdue · </b>}
                   {t.priority} · revision {t.revision}
                   {age(t, now) !== null && (
                     <span title={new Date(t.updated_at).toLocaleString()}>
@@ -1000,6 +1010,26 @@ function Result({ r, map, setMap, apply, busy, save }) {
           </>
         )}
         <Stat label="Balls left" value={r.balls_left} />
+        {!!r.scenarios?.length && (
+          <details>
+            <summary>Compare the next six legal balls</summary>
+            <p>
+              Hypothetical outcomes for the batting side. Completed innings are
+              excluded.
+            </p>
+            {r.scenarios.map((s) => (
+              <Stat
+                key={s.runs + "-" + s.wickets}
+                label={"+" + s.runs + " runs · " + s.wickets + " lost"}
+                value={
+                  (100 * s.win_probability).toFixed(1) +
+                  "% win" +
+                  (s.projected === null ? "" : " · " + s.projected + " total")
+                }
+              />
+            ))}
+          </details>
+        )}
         {r.pace !== null && <Stat label="Current run rate" value={r.pace} />}
       </>
     );
@@ -1010,6 +1040,17 @@ function Result({ r, map, setMap, apply, busy, save }) {
         <h3>Skill coverage</h3>
         <Stat label="Found" value={r.matched.join(", ") || "None"} />
         <Stat label="Not mentioned" value={r.missing.join(", ") || "None"} />
+        {!!r.matched.length && (
+          <details>
+            <summary>Review matches in context</summary>
+            <p>Check whether each mention is required, optional or excluded.</p>
+            {Object.entries(r.excerpts).map(([skill, excerpt]) => (
+              <p key={skill}>
+                <b>{skill}</b> · {excerpt}
+              </p>
+            ))}
+          </details>
+        )}
         {Object.entries(r.evidence)
           .filter(([k, v]) => k !== v)
           .map(([k, v]) => (

@@ -51,3 +51,5 @@ Python tests cover inference, validation, deduplication, schema overrides and me
 The button source is adapted from shadcn/ui under its [MIT notice](web/LICENSE-shadcn.md). Training data attributions appear in [EVALUATION.md](EVALUATION.md).
 
 To test interrupted writes, build the web client, configure the server variables, and run `python -m tests.interrupted`. It starts a loopback server and simulates a lost acknowledgement after each successful queue write. The browser verifies the saved state with a read before confirming a change. This test uses temporary workspaces in the configured Supabase project.
+
+See [engineering comparisons and limitations](COMPARISONS.md) and the [Thunderbird evaluation](RADAR.md#external-transfer-replay-and-combined-rank).

@@ -25,7 +25,35 @@ def field(data, name, limit=2500, required=True):
 
 def ipl(data):
     if "innings" in data:
-        return estimate(data, load("ipl_state"))
+        models = load("ipl_state")
+        result = estimate(data, models)
+        result["scenarios"] = []
+        if result["balls_left"] > 6:
+            for added, lost in [(4, 0), (8, 0), (8, 1), (12, 0)]:
+                future = dict(
+                    data,
+                    over=data["over"] + 1,
+                    runs=data["runs"] + added,
+                    wickets=data["wickets"] + lost,
+                )
+                if (
+                    future["runs"] > 500
+                    or future["wickets"] >= 10
+                    or (result["needed"] and added >= result["needed"])
+                ):
+                    continue
+                outcome = estimate(future, models)
+                result["scenarios"].append(
+                    dict(
+                        runs=added,
+                        wickets=lost,
+                        win_probability=outcome["win_probability"],
+                        projected=outcome["projected"]
+                        if data["innings"] == 1
+                        else None,
+                    )
+                )
+        return result
     vals = []
     for k, lo, hi in (("over", 5, 19), ("runs", 0, 500), ("wickets", 0, 9)):
         v = data.get(k)
@@ -92,6 +120,7 @@ def jobs(data):
         groups.setdefault(EQUIVALENTS.get(s, (s,)), s)
     skills = list(groups.values())
     evidence = {}
+    excerpts = {}
     for group, skill in groups.items():
         for term in dict.fromkeys([skill, *group]):
             pattern = re.escape(term).replace(r"\ ", r"[\s-]+")
@@ -100,6 +129,7 @@ def jobs(data):
             match = re.search(r"(?<![\w+#])" + pattern + r"(?![\w+#])", text)
             if match:
                 evidence[skill] = match.group()
+                excerpts[skill] = text[max(0, match.start() - 55) : match.end() + 75]
                 break
     matched = list(evidence)
     facts = []
@@ -122,6 +152,7 @@ def jobs(data):
     return dict(
         matched=matched,
         evidence=evidence,
+        excerpts=excerpts,
         missing=[s for s in skills if s not in matched],
         coverage=round(100 * len(matched) / len(skills)),
         signals=facts,

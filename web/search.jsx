@@ -236,6 +236,9 @@ export default function SearchFiles({ exportRows }) {
               {!row.order && reports[index].appliedTax && (
                 <p>Tax used in check · ₹{reports[index].appliedTax}</p>
               )}
+              {reports[index]?.varianceINR && (
+                <p>Invoice minus PO · ₹{reports[index].varianceINR}</p>
+              )}
               <p role="status">
                 {reports[index]?.checks || "Purchase order reference"}{" "}
                 {reports[index]?.reference}
@@ -249,6 +252,22 @@ export default function SearchFiles({ exportRows }) {
                 invoices need review. Corrections are temporary. Export before
                 changing files.
               </small>
+              <Button
+                variant="outline"
+                disabled={
+                  !reports.some((x) => x && x.checks !== "No discrepancy found")
+                }
+                onClick={() =>
+                  exportRows(
+                    reports.filter(
+                      (x) => x && x.checks !== "No discrepancy found",
+                    ),
+                    "exceptions",
+                  )
+                }
+              >
+                Export flagged invoices
+              </Button>
               <Button
                 onClick={() =>
                   exportRows(reports.filter(Boolean), "invoice-review")

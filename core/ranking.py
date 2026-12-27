@@ -144,6 +144,15 @@ class Index:
         return rows, best, title_order, idf
 
 
+def fuse(learned, bm25):
+    """Equal-weight reciprocal rank fusion. Preserve learned order on ties."""
+    scores = defaultdict(float)
+    for ranking in (learned, bm25):
+        for position, key in enumerate(ranking, 1):
+            scores[key] += 1 / (60 + position)
+    return sorted(scores, key=scores.get, reverse=True)
+
+
 def predict(features, model):
     """Evaluate a depth-limited gradient boosting ensemble exported as arrays."""
     margin = model["prior"]

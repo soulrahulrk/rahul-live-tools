@@ -76,6 +76,12 @@ try {
   await page
     .getByText(/Possible duplicate.*Subtotal plus tax.*PO amount differs/)
     .waitFor();
+  await page.getByText(/Invoice minus PO.*3\.00/).waitFor();
+  const [flagged] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByText("Export flagged invoices").click(),
+  ]);
+  assert.match(await readFile(await flagged.path(), "utf8"), /varianceINR/);
   await page.getByLabel("Invoice total", { exact: true }).fill("105");
   await page.getByLabel("Invoice number", { exact: true }).fill("A2");
   await page.getByText(/Multiple invoices use this PO/).waitFor();

@@ -165,6 +165,10 @@ export function check(rows) {
       flags.push("PO amount differs");
     return {
       ...r,
+      varianceINR:
+        total === null || money(expected) === null || ref === null
+          ? ""
+          : ((total - money(expected)) / 100).toFixed(2),
       appliedTax: tax === null ? "" : (tax / 100).toFixed(2),
       expected,
       reference: ref ? ref.file + " " + ref.source : "",

@@ -157,7 +157,7 @@ function App() {
           ? "source_order"
           : report.pool < 36
             ? "bm25_rank"
-            : "model_rank",
+            : "fusion_rank",
       );
       show(report);
     } catch (e) {
@@ -198,6 +198,8 @@ function App() {
       date: new Date().toISOString(),
       model: result.model,
       model_rank: active.model_rank,
+      fusion_rank: active.fusion_rank,
+      review_order: method,
       bm25_rank: active.bm25_rank,
     };
     store([item, ...log.filter((x) => x !== previous)]);
@@ -368,6 +370,9 @@ function App() {
                       select(null);
                     }}
                   >
+                    <option value="fusion_rank">
+                      Combined · learned + BM25
+                    </option>
                     <option value="model_rank">Learned rank</option>
                     <option value="bm25_rank">BM25 keywords</option>
                     <option value="source_order">
@@ -421,6 +426,7 @@ function App() {
                     </div>
                     <h2>{active.title}</h2>
                     <small>
+                      Combined rank {active.fusion_rank || "outside pool"} ·
                       Learned rank {active.model_rank || "outside pool"} · BM25
                       rank {active.bm25_rank || "outside 36"}
                     </small>

@@ -1,0 +1,35 @@
+{
+  "sources": {
+    "Thunderbird_bugs.csv": "bc76f68f69d8d6a9923b4f66fae11a8c333c43e8c7f708dbb6b70a052ad5f0d4",
+    "Thunderbird_bugs-combined.csv": "c3e51fd01fa5866d1b9402a19aae3d1d7a0f38cb2f6cd915415cf9e7dc46dd91"
+  },
+  "model_sha256": "6f2ba1766fa0dd7feeb083f9bb7bcc4d0d9ccd5d9f3955fc6f55402ecb403191",
+  "reports": 15192,
+  "eligible": 1652,
+  "learned_breakdown": {
+    "no_earlier_link_in_archive": 1562,
+    "top10": 907,
+    "retrieval_miss": 495,
+    "below_top10": 250
+  },
+  "methods": {
+    "bm25": {
+      "hits_at_1": 428,
+      "hits_at_5": 798,
+      "hits_at_10": 941,
+      "mrr10": 0.35221
+    },
+    "learned": {
+      "hits_at_1": 381,
+      "hits_at_5": 755,
+      "hits_at_10": 907,
+      "mrr10": 0.32632
+    },
+    "fusion": {
+      "hits_at_1": 421,
+      "hits_at_5": 802,
+      "hits_at_10": 945,
+      "mrr10": 0.35319
+    }
+  }
+}

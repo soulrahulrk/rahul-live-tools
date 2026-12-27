@@ -2,6 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { age, queueView } from "../web/queue.mjs";
 const now = Date.parse("2026-05-10T12:00Z");
+test("urgent review threshold excludes resolved tickets", () => {
+  const ticket = {
+    state: "Open",
+    priority: "Urgent",
+    updated_at: "2026-05-10T08:00Z",
+  };
+  const rows = [
+    ticket,
+    { ...ticket, state: "Resolved" },
+    { ...ticket, priority: "High" },
+  ];
+  assert.deepEqual(queueView(rows, { now, days: "overdue" }), [ticket]);
+  assert.deepEqual(queueView(rows, { now: now - 1, days: "overdue" }), []);
+});
 const row = {
   title: "Mill supply",
   notes: "call vendor",

@@ -71,13 +71,11 @@ try {
     await visible("Has someone reported this before?");
     await snap("radar");
     await click("Import JSON");
-    await page
-      .getByLabel("Issue export")
-      .setInputFiles({
-        name: "backlog.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(input)),
-      });
+    await page.getByLabel("Issue export").setInputFiles({
+      name: "backlog.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(input)),
+    });
     await click("Find related issues");
     await visible("3 earlier reports checked");
     assert.equal(await page.locator(".list button").count(), 2);
@@ -89,6 +87,8 @@ try {
     await visible("outside pool");
     await page.getByLabel("Filter reports").fill("no-such-title");
     await visible("No results in this view");
+    await page.getByLabel("Order by").selectOption("fusion_rank");
+    await visible("Combined rank");
     await page.getByLabel("Order by").selectOption("model_rank");
     await page
       .locator(".list button")

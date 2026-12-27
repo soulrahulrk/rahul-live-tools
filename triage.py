@@ -9,7 +9,7 @@ from pathlib import Path
 
 from core.analysis import load
 from core.radar import parsed
-from core.ranking import Index, predict
+from core.ranking import Index, predict, fuse
 
 
 def replay(records, limit):
@@ -43,7 +43,7 @@ def replay(records, limit):
             order = [
                 k for k, f in sorted(items, key=lambda pair: -predict(pair[1], model))
             ]
-            first = bm25 if len(items) < 36 else order
+            first = bm25 if len(items) < 36 else fuse(order, bm25)
             if not first:
                 yield (q.key, len(index.docs), 0, "", "", "", "")
             for key in first[:limit]:
