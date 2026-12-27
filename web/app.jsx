@@ -44,7 +44,7 @@ const catalog = {
     ChartNoAxesCombined,
     "Innings",
     "Project an IPL total",
-    "Estimate a first-innings score from the last completed over.",
+    "Forecast a first-innings total or check the odds of a successful chase.",
   ],
   jobs: [
     BriefcaseBusiness,
@@ -738,12 +738,14 @@ const actions = {
   jobs: "Check skill match",
 };
 const metrics = {
-  ipl: "On 142 held-out matches, average error was 14.8 runs versus 19.2 for run rate. Historical ranges covered 1,701 of 2,096 eligible states. No live feed or venue adjustments.",
+  ipl: "On 31 held-out matches in May 2026, average score error was 14.9 runs across both innings. The batting side winner prediction was correct for 71.7% of match states. Manual scores only. No rain adjustments, team or venue effects.",
   jobs: "Matches skill phrases and selected aliases. Coverage counts each skill once. It does not estimate your chances of being hired.",
   csv: "Column suggestions use heading aliases and sample values. Review them before exporting. Up to 2,000 rows. Files are processed in memory.",
 };
 function Analysis({ onSave }) {
-  const [values, update] = useState({}),
+  const [values, update] = useState(
+      id === "ipl" ? { innings: "1", ball: "0" } : {},
+    ),
     [res, show] = useState(null),
     [busy, wait] = useState(false),
     [err, fail] = useState(""),
@@ -818,9 +820,25 @@ function Analysis({ onSave }) {
               )}
               {id === "ipl" && (
                 <>
-                  <h3>First innings</h3>
+                  <label>
+                    Batting side
+                    <select {...bind("innings")}>
+                      <option value="1">Batting first</option>
+                      <option value="2">Chasing</option>
+                    </select>
+                  </label>
+                  {values.innings === "2" && (
+                    <Input
+                      label="First innings total"
+                      type="number"
+                      min={0}
+                      max={500}
+                      {...bind("first_innings_total")}
+                    />
+                  )}
                   {[
-                    ["over", "Completed overs", 5, 19],
+                    ["over", "Completed overs", 0, 19],
+                    ["ball", "Legal balls this over", 0, 5],
                     ["runs", "Runs", 0, 500],
                     ["wickets", "Wickets lost", 0, 9],
                   ].map(([k, label, min, max]) => (
@@ -870,7 +888,7 @@ function Analysis({ onSave }) {
                   ? "Processing…"
                   : {
                       csv: "Column matches and exceptions will appear here.",
-                      ipl: "Enter the score at the end of an over.",
+                      ipl: "Enter the current score in a standard 20-over game.",
                       jobs: "Compare your skills with the requirements.",
                     }[id]}
               </Empty>
@@ -903,35 +921,40 @@ function Result({ r, map, setMap, apply, busy, save }) {
   if (id === "ipl")
     return (
       <>
-        <small>Projected total</small>
+        <small>
+          {r.needed === null ? "Projected total" : "Batting side win chance"}
+        </small>
         <div className="number">
-          {r.projected}
-          <em> runs</em>
+          {r.needed === null
+            ? r.projected
+            : (100 * r.win_probability).toFixed(1) + "%"}
+          {r.needed === null && <em> runs</em>}
         </div>
         <div className="track">
-          <div style={{ width: 5 * (20 - r.overs_left) + "%" }} />
+          <div style={{ width: (100 * (120 - r.balls_left)) / 120 + "%" }} />
         </div>
-        {r.historical_range ? (
+        {r.needed === null ? (
           <>
             <Stat
-              label="Historical error range"
-              value={r.historical_range.join("–") + " runs"}
+              label="Batting side win chance"
+              value={(100 * r.win_probability).toFixed(1) + "%"}
             />
-            <small>
-              Based on {r.reference_states} previous innings at this over.
-              Actual scores can fall outside this range.
-            </small>
+            <Stat label="Estimated additional runs" value={r.remaining} />
+            {r.run_rate !== null && (
+              <Stat label="At this pace" value={r.run_rate} />
+            )}
           </>
         ) : (
-          <p className="error">
-            This score or wicket count is outside the training history at this
-            over. Treat the projection as an extrapolation.
-          </p>
+          <>
+            <Stat label="Runs needed" value={r.needed} />
+            <Stat
+              label="Required run rate"
+              value={((r.needed * 6) / r.balls_left).toFixed(2)}
+            />
+          </>
         )}
-        <Stat label="Estimated additional runs" value={r.remaining} />
-        <Stat label="Overs left" value={r.overs_left} />
-        <Stat label="Current run rate" value={r.pace} />
-        <Stat label="At this pace" value={r.run_rate} />
+        <Stat label="Balls left" value={r.balls_left} />
+        {r.pace !== null && <Stat label="Current run rate" value={r.pace} />}
       </>
     );
   if (id === "jobs")

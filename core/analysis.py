@@ -1,3 +1,4 @@
+from core.innings import estimate
 import csv
 import io
 import json
@@ -23,6 +24,8 @@ def field(data, name, limit=2500, required=True):
 
 
 def ipl(data):
+    if "innings" in data:
+        return estimate(data, load("ipl_state"))
     vals = []
     for k, lo, hi in (("over", 5, 19), ("runs", 0, 500), ("wickets", 0, 9)):
         v = data.get(k)

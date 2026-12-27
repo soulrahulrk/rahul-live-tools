@@ -2,6 +2,14 @@
 
 See [Issue Radar](RADAR.md) for the independent GitBugs training run, temporal benchmark and transfer results.
 
+## Production IPL models
+
+[Training code and report](https://github.com/soulrahulrk/ipl-prediction/tree/3e8ef3c/models) use Cricsheet regulation games. Two histogram gradient boosters fit 184,998 states from 779 matches through April 2026. On 7,452 states from 31 matches in May 2026, combined score MAE was 14.92 runs and RMSE 21.01 runs. Batting-side win accuracy was 71.69%, Brier score 0.180. States within each game are correlated. Later chase states can be much easier. The score regressor can overshoot a chase target, so only first-innings totals appear in the UI. The pace comparison extrapolates runs per legal ball to 120 balls. No player, venue, live feed or revised-target support.
+
+In the trusted training environment with scikit-learn 1.7.2, run `python training/export_ipl.py ../repos/ipl-prediction` from this repo. It checks model hashes and compares both exported models with native predictions across every held-out state before writing JSON. Run `node tests/innings.mjs` against production or set BASE_URL for a local build.
+
+## Legacy completed-over API
+
 The IPL JSON artifacts came from a free Google Colab CPU session using Python 3.13.18, scikit-learn 1.6.1 and NumPy 2.4.6. The run imported only public data archives. [Exact measurements, version information and input hashes](models/metrics.json) accompany the [training script](training/train.py). Results are specific to these splits. Production uses Python arithmetic over the exported weights, without downloading models at request time.
 
 ## Innings

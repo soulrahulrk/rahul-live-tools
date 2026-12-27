@@ -5,11 +5,12 @@ Send same-origin JSON to `POST /api/index`. Keep the Vercel frontend and API on 
 | app | Required properties | Response |
 |---|---|---|
 | radar | repo, issue and candidates from the [import format](RADAR.md#import-format) | checked, ignored, pool, model and all earlier reports with optional model and BM25 ranks |
-| ipl | over 5–19, runs 0–500, wickets 0–9, all integers | projected, remaining, run_rate, overs_left, pace, wickets_left, historical_range, reference_states, outside_history |
+| ipl | innings 1 or 2, over 0–19, ball 0–5 (default 0), runs 0–500, wickets 0–9, first_innings_total 0–500 required for chase | projected, expected_total, win_probability (batting side, 0–1), needed, balls_left, model. Raw chase totals can overshoot the target. Use win_probability for chases. |
+| ipl (legacy, omit innings) | over 5–19, runs 0–500, wickets 0–9, all integers | projected, remaining, run_rate, overs_left, pace, wickets_left, historical_range, reference_states, outside_history |
 | jobs | skills as a comma-separated string, description as text | matched, missing, evidence, coverage, experience, signals |
 | csv | csv as text, optional mapping from destination fields to input column names | headers, mapping, records, rejected and issues with source record numbers |
 
-IPL omits the historical range outside the training bounds for runs or wickets at that over. Jobfind groups synonyms in its curated list and returns the matching phrase for each skill. CSV issues identify earlier duplicate records and fields removed from otherwise usable contacts.
+Legacy IPL omits the historical range outside the training bounds for runs or wickets at that over. Jobfind groups synonyms in its curated list and returns the matching phrase for each skill. CSV issues identify earlier duplicate records and fields removed from otherwise usable contacts.
 
 CSV accepts up to 2,000 records, 60 columns and 350,000 characters. The total request must fit 500,000 bytes. Choose a unique source per destination from name, first, last, email, phone, company and city. Send an empty string to ignore a field. Record numbers include the header. The server requires a syntactically usable email or phone, preserves the first occurrence of each accepted contact and rejects later duplicate emails or phone numbers. The browser escapes cells beginning with formula characters before download. The preview shows the first eight accepted rows.
 
@@ -25,7 +26,7 @@ async function call(app, fields) {
   if (!response.ok) throw Error(result.error)
   return result
 }
-const score = await call('ipl', {over:10, runs:85, wickets:3})
+const score = await call('ipl', {innings:1, over:10, runs:63, wickets:3})
 const preview = await call('csv', {csv:'Who,Mail\nLee,lee@example.org', mapping:{name:'Who'}})
 ```
 

@@ -46,7 +46,7 @@ try {
     await click("Project score");
     await visible("Projected total");
     await visible("170");
-    await visible("147–205");
+    await visible("Batting side win chance");
     await check("ipl");
     await open("csv");
     await page.locator("form input[type=file]").setInputFiles({
