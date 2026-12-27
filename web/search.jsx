@@ -181,15 +181,17 @@ export default function SearchFiles({ exportRows }) {
             <small>
               Use one text invoice per PDF or CSV columns Supplier, Invoice, PO,
               Subtotal, Tax, Total. Add a second CSV with Supplier, PO, PO
-              Total. Use INR and one invoice per order.
+              Total. Use INR and one invoice per order. You can replace Tax with
+              CGST and SGST or IGST amounts.
             </small>
           )}
           {row && (
             <div className="card">
               <h3>Invoice review</h3>
               <p>
-                Check the extracted values against each original. Use 0 for no
-                tax. Totals assume no additional fees or discounts.
+                Check each value against the original. Enter amounts in rupees,
+                never percentages. Leave Tax blank to add the GST components, or
+                enter 0 for no tax. Fees and discounts need manual review.
               </p>
               <label>
                 Review document
@@ -231,6 +233,9 @@ export default function SearchFiles({ exportRows }) {
                   ),
                 )}
               </div>
+              {!row.order && reports[index].appliedTax && (
+                <p>Tax used in check · ₹{reports[index].appliedTax}</p>
+              )}
               <p role="status">
                 {reports[index]?.checks || "Purchase order reference"}{" "}
                 {reports[index]?.reference}

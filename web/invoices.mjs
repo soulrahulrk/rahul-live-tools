@@ -4,6 +4,9 @@ export const fields = {
   po: "PO number",
   subtotal: "Subtotal",
   tax: "Tax",
+  cgst: "CGST amount",
+  sgst: "SGST amount",
+  igst: "IGST amount",
   total: "Invoice total",
   expected: "PO total",
 };
@@ -18,6 +21,9 @@ const aliases = {
   po: ["po", "pono", "ponumber", "purchaseorder"],
   subtotal: ["subtotal", "taxablevalue"],
   tax: ["tax", "gst", "totaltax"],
+  cgst: ["cgst", "cgstamount"],
+  sgst: ["sgst", "sgstamount"],
+  igst: ["igst", "igstamount"],
   total: ["total", "invoicetotal", "grandtotal"],
   expected: ["pototal", "ordertotal"],
 };
@@ -26,7 +32,9 @@ export function extractDrafts(docs) {
   const rows = [];
   for (const [file, parts] of byFile) {
     if (parts[0].cells) {
-      const headers = parts[0].cells.map(key);
+      const headers = parts[0].cells.map((label) =>
+        label.includes("%") ? "" : key(label),
+      );
       const positions = Object.fromEntries(
         Object.keys(fields).map((k) => [
           k,
@@ -58,7 +66,7 @@ export function extractDrafts(docs) {
           new RegExp(
             "\\b(?:" +
               label +
-              ")\\s*:?\\s*(?:INR|Rs\\.?|₹)?\\s*([\\d,]+(?:\\.\\d+)?)",
+              ")\\s*:?\\s*(?:INR|Rs\\.?|₹)?\\s*([\\d,]+(?:\\.\\d+)?)(?![\\d.,]|\\s*%)",
             "i",
           ),
         )?.[1] || "";
@@ -74,6 +82,9 @@ export function extractDrafts(docs) {
         po: id("po|purchase order"),
         subtotal: amount("subtotal|taxable value"),
         tax: amount("total tax|tax|gst"),
+        cgst: amount("cgst(?: amount)?"),
+        sgst: amount("sgst(?: amount)?"),
+        igst: amount("igst(?: amount)?"),
         total:
           amount("grand total|invoice total|amount due") || amount("total"),
         expected: "",
@@ -98,8 +109,13 @@ function money(s) {
 const norm = (x) => x.trim().replace(/\s+/g, " ").toUpperCase();
 export function check(rows) {
   const seen = new Map(),
+    usage = new Map(),
     orders = new Map();
   for (const r of rows) {
+    if (!r.order && norm(r.po)) {
+      const k = norm(r.po);
+      usage.set(k, (usage.get(k) || 0) + 1);
+    }
     const pair = JSON.stringify([norm(r.supplier), norm(r.invoice)]);
     if (r.order) {
       const k = norm(r.po);
@@ -116,14 +132,31 @@ export function check(rows) {
     if (!vendor || !inv) flags.push("Missing supplier or invoice number");
     if (seen.get(JSON.stringify([vendor, inv])) > 1)
       flags.push("Possible duplicate");
-    const [sub, tax, total] = [r.subtotal, r.tax, r.total].map(money);
+    const [sub, total] = [r.subtotal, r.total].map(money);
+    let tax = money(r.tax);
+    const parts = [r.cgst, r.sgst, r.igst].map((x) => x?.trim() || "");
+    if (parts.some(Boolean)) {
+      const amounts = parts.map((x) => (x ? money(x) : 0));
+      const [central, state, integrated] = amounts;
+      if (amounts.includes(null)) flags.push("Invalid GST amount");
+      else {
+        if (central !== state) flags.push("Check CGST and SGST amounts");
+        if (integrated && (central || state))
+          flags.push("Mixed IGST and local GST");
+        const sum = central + state + integrated;
+        if (!r.tax.trim()) tax = sum;
+        else if (tax !== sum) flags.push("GST components differ from tax");
+      }
+    }
     if ([sub, tax, total].includes(null))
       flags.push("Check missing or invalid amounts");
     else if (sub + tax !== total)
       flags.push("Subtotal plus tax differs from total");
     const ref = orders.get(po);
     if (!po) flags.push("Missing PO number");
+    if (usage.get(po) > 1) flags.push("Multiple invoices use this PO");
     if (ref === null) flags.push("Ambiguous PO number");
+    if (ref && !norm(ref.supplier)) flags.push("Missing PO supplier");
     if (ref?.supplier && norm(ref.supplier) !== vendor)
       flags.push("PO supplier differs");
     const expected = ref ? ref.expected : r.expected;
@@ -132,6 +165,7 @@ export function check(rows) {
       flags.push("PO amount differs");
     return {
       ...r,
+      appliedTax: tax === null ? "" : (tax / 100).toFixed(2),
       expected,
       reference: ref ? ref.file + " " + ref.source : "",
       checks: flags.join(" · ") || "No discrepancy found",

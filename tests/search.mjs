@@ -9,7 +9,7 @@ try {
   page.setDefaultTimeout(10000);
   page.on("pageerror", (e) => console.error(e.message));
   await page.setContent(
-    "<p>Supplier: Panipat Mills Invoice No: A1 PO: P1 Subtotal: 100 Tax: 5 Grand Total: 108</p><p>Panipat cotton rug</p><p style='break-before:page'>Blue cushion</p>",
+    "<p>Supplier: Panipat Mills Invoice No: A1 PO: P1 Subtotal: 100 CGST: 2.50 SGST: 2.50 Grand Total: 108</p><p>Panipat cotton rug</p><p style='break-before:page'>Blue cushion</p>",
   );
   const pdf = await page.pdf();
   const posts = [];
@@ -58,7 +58,9 @@ try {
     {
       name: "po.csv",
       mimeType: "text/csv",
-      buffer: Buffer.from("Supplier,PO,PO Total\nPanipat Mills,P1,105"),
+      buffer: Buffer.from(
+        "Supplier,PO,PO Total\nPanipat Mills,P1,105\nPanipat Mills,P2,105",
+      ),
     },
     {
       name: "bills.csv",
@@ -76,6 +78,12 @@ try {
     .waitFor();
   await page.getByLabel("Invoice total", { exact: true }).fill("105");
   await page.getByLabel("Invoice number", { exact: true }).fill("A2");
+  await page.getByText(/Multiple invoices use this PO/).waitFor();
+  await page.getByText(/Tax used in check.*5\.00/).waitFor();
+  await page.getByLabel("PO number", { exact: true }).fill("P2");
+  await page.getByLabel("Tax", { exact: true }).fill("6");
+  await page.getByText(/GST components differ from tax/).waitFor();
+  await page.getByLabel("Tax", { exact: true }).fill("");
   await page.getByText(/No discrepancy found/).waitFor();
   assert.ok(
     await page.evaluate(
