@@ -423,3 +423,25 @@ select {
     padding: 9px;
   }
 }
+
+.review-filters {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+  margin-block: 18px 10px;
+}
+.review-filters > * {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 8px;
+  padding: 10px;
+}
+@media (max-width: 620px) {
+  .review-filters {
+    grid-template-columns: 1fr;
+  }
+}

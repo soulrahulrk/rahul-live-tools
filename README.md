@@ -53,3 +53,11 @@ The button source is adapted from shadcn/ui under its [MIT notice](web/LICENSE-s
 To test interrupted writes, build the web client, configure the server variables, and run `python -m tests.interrupted`. It starts a loopback server and simulates a lost acknowledgement after each successful queue write. The browser verifies the saved state with a read before confirming a change. This test uses temporary workspaces in the configured Supabase project.
 
 See [engineering comparisons and limitations](COMPARISONS.md) and the [Thunderbird evaluation](RADAR.md#external-transfer-replay-and-combined-rank).
+
+## Review workflows
+
+- Issue Radar filters the local review log by repository, issue number, date and verdict. Export all decisions or the current matches.
+- Deskly and Jobfind calculate stage counts for the whole queue. Select a count to replace the active filters or select it again to reset them. The final count surfaces overdue tickets or applications idle for seven days.
+- Try the sample inputs in the CSV, job match and IPL tools. Search and page through contact results, download a prep sheet based on job excerpts, or pin a prediction and compare the next score. Win chance changes are shown in percentage points for the same innings and target.
+
+Run `node tests/workflows.mjs` with BASE_URL set to the running site. The localhost checks skip database views. Hosted checks use an isolated session and do not create any tickets or applications.

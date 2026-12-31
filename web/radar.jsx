@@ -115,6 +115,18 @@ function App() {
   const [result, show] = useState(null);
   const [method, order] = useState("model_rank");
   const [log, save] = useState(readLog);
+  const [term, findReview] = useState(""),
+    [verdict, chooseVerdict] = useState(""),
+    [depth, expand] = useState(10);
+  const reviews = log.filter(
+    (x) =>
+      (!verdict || x.verdict === verdict) &&
+      [x.repo, "#" + x.number, "#" + x.target, x.date.slice(0, 10)]
+        .join(" ")
+        .toLowerCase()
+        .includes(term.trim().toLowerCase()),
+  );
+
   const [warning, warn] = useState("");
   const [selection, select] = useState(null);
   const [filter, search] = useState("");
@@ -506,8 +518,12 @@ function App() {
               <Button
                 className="clear"
                 onClick={() => {
-                  if (confirm("Clear all reviews from this browser?"))
+                  if (confirm("Clear all reviews from this browser?")) {
                     store([]);
+                    findReview("");
+                    chooseVerdict("");
+                    expand(10);
+                  }
                 }}
               >
                 <Trash2 />
@@ -521,7 +537,46 @@ function App() {
           reviews before clearing site data.
         </p>
         {warning && <p role="alert">{warning}</p>}
-        {log.slice(0, 10).map((x) => (
+        {log.length > 0 && (
+          <>
+            <div className="review-filters">
+              <input
+                type="search"
+                aria-label="Search reviews"
+                placeholder="Repository, issue number or date"
+                value={term}
+                onChange={(e) => {
+                  findReview(e.target.value);
+                  expand(10);
+                }}
+              />
+              <select
+                aria-label="Filter decisions"
+                value={verdict}
+                onChange={(e) => {
+                  chooseVerdict(e.target.value);
+                  expand(10);
+                }}
+              >
+                <option value="">All decisions</option>
+                {["Duplicate", "Related", "Different"].map((v) => (
+                  <option key={v} value={v}>
+                    {v} ({log.filter((x) => x.verdict === v).length})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="line split">
+              <small>{reviews.length} matching reviews</small>
+              {(term || verdict) && reviews.length > 0 && (
+                <Button onClick={() => download(reviews)}>
+                  Export matches
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+        {reviews.slice(0, depth).map((x) => (
           <div className="entry" key={x.repo + x.number + "-" + x.target}>
             <span>
               {x.repo} #{x.number} → #{x.target}
@@ -530,8 +585,8 @@ function App() {
             <small>{x.date.slice(0, 10)}</small>
           </div>
         ))}
-        {log.length > 10 && (
-          <small>Showing the latest 10. Export includes every review.</small>
+        {reviews.length > depth && (
+          <Button onClick={() => expand(depth + 10)}>Show more reviews</Button>
         )}
       </section>
       <footer>

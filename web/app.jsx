@@ -266,7 +266,9 @@ async function allItems(allowNew = false) {
       if (!allowNew)
         throw Object.assign(
           Error("Enable cookies and refresh the queue before saving."),
-          { status: 428 },
+          {
+            status: 428,
+          },
         );
       return allItems();
     }
@@ -510,6 +512,49 @@ function Queue({ job, setJob }) {
           active · {rows.length} total
         </small>
       </div>
+      {ready && (
+        <nav
+          className="stage-counters"
+          aria-label={isJob ? "Application stages" : "Ticket overview"}
+        >
+          {[
+            ...states.map((name) => ({ label: name, stage: name, days: "" })),
+            {
+              label: isJob ? "Idle 7+ days" : "Past target",
+              stage: "",
+              days: isJob ? "7" : "overdue",
+            },
+          ].map((f) => {
+            const count = queueView(rows, {
+              stage: f.stage,
+              days: f.days,
+              now,
+            }).length;
+            const active =
+              stage === f.stage && days === f.days && !filter && !rank;
+            return (
+              <button
+                type="button"
+                key={f.label}
+                aria-pressed={active}
+                onClick={() => {
+                  change("");
+                  setRank("");
+                  setStage(active ? "" : f.stage);
+                  setDays(active ? "" : f.days);
+                  setSort(!active && f.days ? "oldest" : "");
+                }}
+              >
+                <span>{f.label}</span>
+                <b>{count}</b>
+                <i
+                  style={{ width: (100 * count) / (rows.length || 1) + "%" }}
+                />
+              </button>
+            );
+          })}
+        </nav>
+      )}
       <div className="grid queue">
         <Card>
           <form
@@ -798,7 +843,184 @@ const metrics = {
   jobs: "Matches skill phrases and selected aliases. Coverage counts each skill once. It does not estimate your chances of being hired.",
   csv: "Column suggestions use heading aliases and sample values. Review them before exporting. Up to 2,000 rows. Files are processed in memory.",
 };
+const examples = {
+  csv: {
+    csv: "Full name,Email,Company,City\nMira Sen,mira@example.com,Atlas,Jaipur\nAlex Rao,alex@example.com,Field,Delhi\nMira Sen,mira@example.com,Atlas,Jaipur\nSam Roy,sam.example.com,Studio,Pune",
+  },
+  jobs: {
+    skills: "Python, SQL, FastAPI, Docker, Tableau",
+    description:
+      "Build Python APIs using FastAPI and write SQL queries for customer reporting. Experience with Docker is a plus. Work with the analytics team to monitor data quality.",
+  },
+  ipl: {
+    innings: "2",
+    over: "15",
+    ball: "2",
+    runs: "130",
+    wickets: "4",
+    first_innings_total: "178",
+  },
+};
+function ForecastComparison({ current, values, pinned, pin }) {
+  const line = (v) =>
+    v.runs +
+    "/" +
+    v.wickets +
+    " after " +
+    v.over +
+    "." +
+    v.ball +
+    " overs" +
+    (v.innings === "2"
+      ? " · target " + (+v.first_innings_total + 1)
+      : " · batting first");
+  const delta = pinned
+    ? (current.win_probability - pinned.result.win_probability) * 100
+    : 0;
+  const comparable =
+    pinned &&
+    pinned.values.innings === values.innings &&
+    (values.innings === "1" ||
+      +values.first_innings_total === +pinned.values.first_innings_total);
+  return (
+    <section className="compare">
+      {pinned && (
+        <>
+          <h3>Compare forecasts</h3>
+          <Stat
+            label={"Pinned · " + line(pinned.values)}
+            value={(pinned.result.win_probability * 100).toFixed(1) + "% win"}
+          />
+          <Stat
+            label={"Current · " + line(values)}
+            value={(current.win_probability * 100).toFixed(1) + "% win"}
+          />
+          {comparable ? (
+            <Stat
+              label="Change in win chance"
+              value={(delta > 0 ? "+" : "") + delta.toFixed(1) + " pp"}
+            />
+          ) : (
+            <small>Use the same innings and target to compare changes.</small>
+          )}
+          {comparable && values.innings === "1" && (
+            <Stat
+              label="Projected total"
+              value={pinned.result.projected + " → " + current.projected}
+            />
+          )}
+        </>
+      )}
+      <div className="actions">
+        <Button
+          variant="outline"
+          onClick={() => pin({ values, result: current })}
+        >
+          {pinned ? "Replace pinned" : "Pin forecast"}
+        </Button>
+        {pinned && (
+          <Button variant="outline" onClick={() => pin(null)}>
+            Unpin
+          </Button>
+        )}
+      </div>
+      <small>
+        {pinned
+          ? "Change the score and project again to compare."
+          : "Pin a forecast to compare it with another score."}
+      </small>
+    </section>
+  );
+}
+function ResultTable({ rows, heading }) {
+  const [filter, search] = useState(""),
+    [page, go] = useState(0);
+  const shown = rows.filter((r) =>
+    Object.values(r)
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.trim().toLowerCase()),
+  );
+  const index = Math.min(page, Math.max(0, Math.ceil(shown.length / 10) - 1));
+  const first = index * 10;
+  if (!rows.length) return null;
+  return (
+    <section className="table-review">
+      <div className="flex">
+        <h3>{heading}</h3>
+        <small>
+          {shown.length ? first + 1 : 0}–{Math.min(first + 10, shown.length)} of{" "}
+          {shown.length}
+        </small>
+      </div>
+      {rows.length > 5 && (
+        <input
+          type="search"
+          aria-label={"Search " + heading}
+          placeholder={"Search " + heading.toLowerCase()}
+          value={filter}
+          onChange={(e) => {
+            search(e.target.value);
+            go(0);
+          }}
+        />
+      )}
+      {shown.length ? (
+        <div className="scroller" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                {Object.keys(rows[0]).map((k) => (
+                  <th key={k}>{k}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.slice(first, first + 10).map((row, i) => (
+                <tr key={i}>
+                  {Object.values(row).map((v, j) => (
+                    <td key={j}>{v}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p>No matching rows.</p>
+      )}
+      <div className="actions">
+        {shown.length > 10 && (
+          <>
+            <Button
+              variant="outline"
+              disabled={!index}
+              onClick={() => go(index - 1)}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              disabled={first + 10 >= shown.length}
+              onClick={() => go(index + 1)}
+            >
+              Next
+            </Button>
+          </>
+        )}
+        {filter.trim() && shown.length > 0 && (
+          <DownloadButton
+            rows={shown}
+            name={heading + "-filtered"}
+            title="Export matches"
+          />
+        )}
+      </div>
+    </section>
+  );
+}
 function Analysis({ onSave }) {
+  const [pinned, pin] = useState(null);
   const [values, update] = useState(
       id === "ipl" ? { innings: "1", ball: "0" } : {},
     ),
@@ -841,6 +1063,29 @@ function Analysis({ onSave }) {
       <div className={"grid " + id}>
         <Card>
           <form onSubmit={(e) => submit(e)}>
+            <div className="actions">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={(e) => {
+                  if (
+                    Object.entries(values).some(
+                      ([k, v]) => !["innings", "ball"].includes(k) && v,
+                    ) &&
+                    !confirm("Replace these inputs with an example?")
+                  )
+                    return;
+                  e.currentTarget.form.reset();
+                  update(examples[id]);
+                  show(null);
+                  setMap({});
+                  fail("");
+                }}
+              >
+                Load example
+              </Button>
+            </div>
             <fieldset disabled={busy}>
               {id === "csv" && (
                 <>
@@ -949,14 +1194,24 @@ function Analysis({ onSave }) {
                     }[id]}
               </Empty>
             ) : (
-              <Result
-                r={res}
-                map={map}
-                setMap={setMap}
-                apply={() => submit(null, map)}
-                busy={busy}
-                save={onSave}
-              />
+              <>
+                <Result
+                  r={res}
+                  map={map}
+                  setMap={setMap}
+                  apply={() => submit(null, map)}
+                  busy={busy}
+                  save={onSave}
+                />
+                {id === "ipl" && (
+                  <ForecastComparison
+                    current={res}
+                    values={values}
+                    pinned={pinned}
+                    pin={pin}
+                  />
+                )}
+              </>
             )}
           </div>
           <p className="note">{metrics[id]}</p>
@@ -1057,6 +1312,42 @@ function Result({ r, map, setMap, apply, busy, save }) {
             <Stat key={k} label={k} value={"Matched “" + v + "”"} />
           ))}
         <p>{r.signals.concat(r.experience).join(" · ")}</p>
+        {!!r.matched.length && (
+          <details>
+            <summary>Interview preparation</summary>
+            <p>
+              Choose one real example for each skill. Describe the constraint,
+              your decision and a measurable outcome.
+            </p>
+            {r.matched.map((skill) => (
+              <p key={skill}>
+                <b>{skill}</b> · {r.excerpts[skill]}
+                <br />
+                How did you use {skill} to solve a similar problem?
+              </p>
+            ))}
+            <Button
+              variant="outline"
+              onClick={() =>
+                download(
+                  r.matched
+                    .map(
+                      (k) =>
+                        k +
+                        " — " +
+                        (r.excerpts[k] || "") +
+                        "\nProblem:\nDecision:\nResult:\n",
+                    )
+                    .join("\n"),
+                  "interview-prep.txt",
+                  "text/plain",
+                )
+              }
+            >
+              Download prep sheet
+            </Button>
+          </details>
+        )}
         <Button
           onClick={() =>
             save({
@@ -1102,41 +1393,12 @@ function Result({ r, map, setMap, apply, busy, save }) {
         <p>Apply your mapping to refresh these results.</p>
       ) : (
         <>
-          {!!r.records.length && (
-            <div className="scroller">
-              <table>
-                <thead>
-                  <tr>
-                    {Object.keys(r.records[0]).map((k) => (
-                      <th key={k}>{k}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.records.slice(0, 8).map((row, i) => (
-                    <tr key={i}>
-                      {Object.values(row).map((v, j) => (
-                        <td key={j}>{v}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {r.rejected.slice(0, 4).map((t) => (
-            <small key={t.row}>
-              Record {t.row} · {t.reason}
-            </small>
-          ))}
+          <ResultTable rows={r.records} heading="Contacts" />
+          <ResultTable rows={r.rejected} heading="Skipped records" />
           {!!r.issues.length && (
             <details>
               <summary>{r.issues.length} contact checks</summary>
-              {r.issues.slice(0, 10).map((issue, i) => (
-                <small key={i}>
-                  Record {issue.row} · {issue.detail}
-                </small>
-              ))}
+              <ResultTable rows={r.issues} heading="Checks" />
               <DownloadButton
                 rows={r.issues}
                 name="contact-checks"
